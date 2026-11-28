@@ -1,0 +1,35 @@
+# Apache (Infomaniak) settings for the whole site, deployed as-is.
+
+# Types Apache doesn't send by default (logo.webp was served without one,
+# which keeps Google from using it as an icon)
+AddType image/webp .webp
+AddType image/svg+xml .svg
+AddType image/x-icon .ico
+
+<IfModule mod_deflate.c>
+   AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/xml application/javascript application/json image/svg+xml
+</IfModule>
+
+<IfModule mod_headers.c>
+   # Pages and data: always revalidated (a cheap 304 thanks to the ETag), so a
+   # deploy is visible right away.
+   <FilesMatch "\.(html|xml|txt|json|md)$">
+      Header set Cache-Control "no-cache"
+   </FilesMatch>
+
+   # CSS / JS: the build links them as file.css?v=<content hash> (see
+   # version-assets.mjs), so a changed file gets a new URL and the old one can
+   # be cached for good. Without ?v= they are revalidated like pages.
+   <FilesMatch "\.(css|js)$">
+      <If "%{QUERY_STRING} =~ /(^|&)v=/">
+         Header set Cache-Control "public, max-age=31536000, immutable"
+      </If>
+      <Else>
+         Header set Cache-Control "no-cache"
+      </Else>
+   </FilesMatch>
+
+   <FilesMatch "\.(png|jpe?g|gif|webp|svg|ico|pdf|zip)$">
+      Header set Cache-Control "public, max-age=604800"
+   </FilesMatch>
+</IfModule>

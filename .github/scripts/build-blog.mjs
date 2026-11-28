@@ -115,17 +115,21 @@ const absolute = (url) => (/^https?:\/\//i.test(url) ? url : siteUrl && url.star
 
 // Link-preview tags (Open Graph for Facebook/Discord/LinkedIn/..., Twitter card),
 // replacing any the template already has, right after <title>.
-function addSocialTags($, { type, title, description, path: pagePath, image, imageAlt, published }) {
+// `searchDescription` (optional) is the longer text for the search-result
+// snippet: Google tends to skip a very short meta description and quote page
+// text instead (the navbar, in practice).
+function addSocialTags($, { type, title, description, searchDescription, path: pagePath, image, imageAlt, published }) {
   const pageUrl = siteUrl ? siteUrl + base + pagePath : undefined;
   const img = image && absolute(image);
   const desc = plainText(description);
-  $('meta[property^="og:"], meta[property^="article:"], meta[name^="twitter:"], meta[name="description"], link[rel="canonical"]').remove();
+  $('meta[property^="og:"], meta[property^="article:"], meta[name^="twitter:"], meta[name="description"], ' +
+    'link[rel="canonical"], script[type="application/ld+json"]').remove();
 
   const tags = [];
   const meta = (attr, key, content) => {
     if (content) tags.push($("<meta>").attr(attr, key).attr("content", content));
   };
-  meta("name", "description", desc);
+  meta("name", "description", searchDescription || desc);
   if (pageUrl) tags.push($("<link>").attr("rel", "canonical").attr("href", pageUrl));
   meta("property", "og:site_name", "llrblog");
   meta("property", "og:type", type);
@@ -142,12 +146,53 @@ function addSocialTags($, { type, title, description, path: pagePath, image, ima
   meta("name", "twitter:image", img);
   meta("name", "twitter:image:alt", img && imageAlt);
 
+  // structured data: lets Google show the article as a blog post (date, image)
+  if (type === "article") {
+    const data = {
+      "@context": "https://schema.org",
+      "@type": "BlogPosting",
+      headline: title,
+      description: desc,
+      image: img ? [img] : undefined,
+      datePublished: isoDate(published),
+      author: { "@type": "Person", name: "leonllrmc", url: "https://github.com/leonllrmc" },
+      mainEntityOfPage: pageUrl,
+    };
+    tags.push($('<script type="application/ld+json"></script>')
+      .text(JSON.stringify(data).replace(/</g, "\\u003c")));
+  }
+
   const anchor = $("head > title").first();
   const indent = "\n   ";
   const html = tags.map((t) => $.html(t)).join(indent);
   if (anchor.length) anchor.after(indent + html);
   else $("head").prepend(indent + html);
   if (!img && image) warnings.push(`${pagePath}: preview image ${image} is not absolute (use --site-url), left out`);
+}
+
+// "description. Start of the article text…", cut at a word, for the search snippet
+function searchSnippet(description, bodyHtml, max = 160) {
+  let text = plainText(description);
+  const body = plainText(bodyHtml);
+  if (text.length < 120 && body) text = `${text.replace(/[.!?]?$/, ".")} ${body}`;
+  if (text.length <= max) return text;
+  return text.slice(0, text.lastIndexOf(" ", max - 1)).replace(/[\s,.;:!?-]+$/, "") + "…";
+}
+
+// Last touches on every generated page, returns its HTML:
+//  - site chrome (navbar, footer, subscribe form, comments) marked data-nosnippet
+//    so Google quotes the content, not "llrblog. Contact." from the navbar
+//  - Materialize JS deferred: it was render-blocking in <head> (~180 KB) and is
+//    only used after DOMContentLoaded (carousels), which deferred scripts precede
+//  - images after the first few load lazily
+function finishPage($, { eagerImages = 2 } = {}) {
+  $("nav, footer, .followit--follow-form-container, #cusdis_thread").attr("data-nosnippet", "");
+  $('script[src*="materialize"]').attr("defer", "");
+  $("body img").each((i, el) => {
+    if (i >= eagerImages && !$(el).attr("loading")) $(el).attr("loading", "lazy");
+    $(el).attr("decoding", "async");
+  });
+  return $.html();
 }
 
 // The scripts that render the page in the browser are replaced by the
@@ -241,7 +286,7 @@ const projectLastmod = (articles) => latest(Object.values(articles).map((a) => d
     image: $("img.img-logo").first().attr("src"),
     imageAlt: "llrblog logo",
   });
-  write("index.html", $.html());
+  write("index.html", finishPage($, { eagerImages: 10 }));
   sitemap.push({ path: "/", lastmod: latest(projects.map((p) => projectLastmod(p.articles))) });
   pageCount++;
 }
@@ -286,7 +331,7 @@ for (const { name, meta, articles } of projects) {
     image: imageUrl(thumbnail, name),
     imageAlt: plainText(title),
   });
-  write(`projects/${name}/index.html`, $p.html());
+  write(`projects/${name}/index.html`, finishPage($p, { eagerImages: 8 }));
   sitemap.push({ path: `/projects/${name}/`, lastmod: projectLastmod(articles) });
   pageCount++;
 
@@ -307,7 +352,8 @@ for (const { name, meta, articles } of projects) {
    <p>Release date: ${displayDate(article.publish_date)}</p></div>
    <hr class="article-top-hr1">
    `);
-    $a("#article-markdown").html(markdown.makeHtml(fs.readFileSync(mdFile, "utf8")));
+    const bodyHtml = markdown.makeHtml(fs.readFileSync(mdFile, "utf8"));
+    $a("#article-markdown").html(bodyHtml);
 
     // Comments: the template holds ${articleName} / ${title} placeholders that an
     // inline script filled in after fetching articles.json. Fill them now and keep
@@ -346,12 +392,13 @@ for (const { name, meta, articles } of projects) {
       type: "article",
       title: plainText(article.title),
       description: article.description,
+      searchDescription: searchSnippet(article.description, bodyHtml),
       path: `/projects/${name}/article/${articleName}/`,
       image: imageUrl(article.top_background, name),
       imageAlt: plainText(article.title),
       published: article.publish_date,
     });
-    write(`projects/${name}/article/${articleName}/index.html`, $a.html());
+    write(`projects/${name}/article/${articleName}/index.html`, finishPage($a, { eagerImages: 3 }));
     sitemap.push({ path: `/projects/${name}/article/${articleName}/`, lastmod: day(article.publish_date) });
     pageCount++;
   }

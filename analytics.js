@@ -66,13 +66,40 @@
       if (banner) banner.remove();
    }
 
+   // The banner brings its own styles, so it never depends on a (possibly
+   // cached, older) style.css.
+   const STYLE = `
+      .card.cookie-banner {
+         position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+         width: min(760px, calc(100% - 24px)); margin: 0; padding: 8px 10px 8px 14px; z-index: 1000;
+         display: flex; align-items: center; gap: 12px;
+         background-color: #2c2d30; border-left: 4px solid #26A69A; color: #fff;
+         font-size: 13px; line-height: 1.4;
+      }
+      .cookie-banner .cookie-text { flex: 1; margin: 0; }
+      .cookie-banner .cookie-actions { display: flex; flex-shrink: 0; gap: 4px; }
+      .cookie-banner .btn, .cookie-banner .btn-flat { height: 30px; line-height: 30px; padding: 0 12px; font-size: 13px; }
+      .cookie-banner .btn, .cookie-banner .btn:hover, .cookie-banner .btn:focus { background-color: #26A69A; }
+      .cookie-banner .btn-flat { color: #fff; }
+      @media only screen and (max-width: 600px) {
+         .card.cookie-banner { flex-direction: column; align-items: stretch; gap: 6px; }
+         .cookie-banner .cookie-actions { justify-content: flex-end; }
+      }`;
+
    function showBanner() {
       hideBanner();
+      if (!document.getElementById("cookie-banner-style")) {
+         const style = document.createElement("style");
+         style.id = "cookie-banner-style";
+         style.textContent = STYLE;
+         document.head.appendChild(style);
+      }
       const banner = document.createElement("div");
       banner.id = "cookie-banner";
       banner.className = "card cookie-banner";
       banner.setAttribute("role", "dialog");
       banner.setAttribute("aria-label", "Cookie consent");
+      banner.setAttribute("data-nosnippet", ""); // keep it out of Google's result snippets
       banner.innerHTML = `
          <p class="cookie-text"><b>Cookies:</b> I use Google Analytics to count visits and see which ${SUBJECT} are read.
          It only loads if you accept, and you can change your mind any time

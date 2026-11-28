@@ -59,6 +59,11 @@ jobs:
           node .github/scripts/build-site-root.mjs dist --site-url "$SITE_URL"
           cat dist/sitemap.xml dist/robots.txt
 
+      # file.css -> file.css?v=<hash> in every page, so browsers never keep an
+      # outdated stylesheet or script after a deploy (see .htaccess)
+      - name: Version css/js links
+        run: node .github/scripts/version-assets.mjs dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: site
