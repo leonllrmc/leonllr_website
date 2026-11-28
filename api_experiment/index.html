@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>Browser system I/O API test bench | leonllr</title>
+   <meta name="description" content="Interactive test page for the browser APIs that reach the system: Web Bluetooth, Web Serial, WebUSB, WebHID, Web NFC, Web MIDI, File System Access, OPFS, camera/microphone, sensors, gamepads, clipboard, Web Audio and more.">
+
+   <link rel="icon" href="/favicon.ico" sizes="48x48">
+   <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+   <!-- Google Analytics, only loaded after cookie consent (see analytics.js) -->
+   <script src="/analytics.js"></script>
+
+   <link rel="stylesheet" href="api.css">
+   <script defer src="js/common.js"></script>
+   <script defer src="js/hardware.js"></script>
+   <script defer src="js/storage.js"></script>
+   <script defer src="js/media.js"></script>
+   <script defer src="js/system.js"></script>
+</head>
+<body>
+<header class="top">
+   <a href="/"><img src="/logo.webp" alt="">leonllr</a>
+   <span class="title">/ browser system I/O API test bench</span>
+</header>
+
+<div class="layout">
+<nav class="side">
+   <h4>Overview</h4>
+   <a href="#overview">Support &amp; permissions</a>
+   <h4>Hardware</h4>
+   <a href="#bluetooth"><span class="dot" data-support="bluetooth"></span>Web Bluetooth</a>
+   <a href="#serial"><span class="dot" data-support="serial"></span>Web Serial</a>
+   <a href="#usb"><span class="dot" data-support="usb"></span>WebUSB</a>
+   <a href="#hid"><span class="dot" data-support="hid"></span>WebHID</a>
+   <a href="#nfc"><span class="dot" data-support="nfc"></span>Web NFC</a>
+   <a href="#midi"><span class="dot" data-support="midi"></span>Web MIDI</a>
+   <h4>Storage</h4>
+   <a href="#fsa"><span class="dot" data-support="fsa"></span>File System Access</a>
+   <a href="#opfs"><span class="dot" data-support="opfs"></span>Origin Private FS</a>
+   <h4>Media, sensors &amp; system</h4>
+   <a href="#media"><span class="dot" data-support="media,display"></span>Camera, mic, screen</a>
+   <a href="#audio"><span class="dot" data-support="webaudio"></span>Web Audio</a>
+   <a href="#sensors"><span class="dot" data-support="sensors,motion"></span>Sensors</a>
+   <a href="#gamepad"><span class="dot" data-support="gamepad"></span>Gamepad</a>
+   <a href="#clipboard"><span class="dot" data-support="clipboard"></span>Clipboard</a>
+   <a href="#misc">Other system APIs</a>
+</nav>
+
+<main>
+
+<!-- ================= OVERVIEW ================= -->
+<section class="api" id="overview">
+   <h2>Browser system I/O test bench</h2>
+   <p class="desc">Every API of this page is run for real against your hardware and files, nothing is simulated and nothing leaves your browser.
+      Most of them only work over HTTPS, from a click, and in Chromium-based browsers (Chrome, Edge, Opera); some only on Android or with flags
+      (<code>chrome://flags/#enable-experimental-web-platform-features</code>).</p>
+   <div class="warnbox" id="env-warn" hidden>This page is not in a secure context (HTTPS or localhost): most of the APIs below are hidden by the browser.</div>
+   <div class="grid">
+      <div class="card">
+         <h4>API support in this browser</h4>
+         <p class="note" id="support-summary"></p>
+         <table><tbody id="support-body"></tbody></table>
+      </div>
+      <div class="card">
+         <h4>Permission states <button class="small secondary" id="perm-refresh">Refresh</button></h4>
+         <p class="note">From <code>navigator.permissions.query()</code>, updated live when they change.</p>
+         <table><tbody id="perm-body"></tbody></table>
+      </div>
+      <div class="card">
+         <h4>Environment</h4>
+         <div id="env-info"></div>
+      </div>
+   </div>
+</section>
+
+<!-- ================= BLUETOOTH ================= -->
+<section class="api" id="bluetooth">
+   <h2>Web Bluetooth <code>navigator.bluetooth</code> <span class="badge" data-support="bluetooth"></span></h2>
+   <p class="desc">Find a Bluetooth Low Energy device, connect to its GATT server, browse services and characteristics, then read, write and subscribe to notifications.
+      Services must be listed (filter or optional services) to be reachable after connecting.</p>
+   <h3>Request a device</h3>
+   <div class="row">
+      <label><input type="checkbox" id="bt-all" checked> accept all devices</label>
+      <label>name prefix <input id="bt-prefix" placeholder="e.g. ESP32"></label>
+      <label class="grow">filter services <input class="grow" id="bt-services" placeholder="heart_rate, 0x180f, 6e400001-…"></label>
+   </div>
+   <div class="row">
+      <label class="grow">optional services <input class="grow" id="bt-optional" value="battery_service, device_information, generic_access, environmental_sensing, heart_rate, health_thermometer, cycling_speed_and_cadence, 6e400001-b5a3-f393-e0a9-e50e24dcca9e, 0000ffe0-0000-1000-8000-00805f9b34fb"></label>
+      <label>optional manufacturer IDs <input id="bt-mfr" class="hexin" placeholder="0x004c, 0x0059"></label>
+   </div>
+   <div class="row">
+      <button id="bt-avail" class="secondary">getAvailability()</button>
+      <button id="bt-request">requestDevice()</button>
+      <button id="bt-getdevices" class="secondary">getDevices()</button>
+      <select id="bt-known"><option value="">(previously allowed devices)</option></select>
+      <button id="bt-use-known" class="secondary">Use selected</button>
+   </div>
+   <h3>Device</h3>
+   <div class="row">
+      <button id="bt-connect">Connect GATT</button>
+      <button id="bt-discover" class="secondary">Discover services</button>
+      <button id="bt-disconnect" class="secondary">Disconnect</button>
+      <button id="bt-watch" class="secondary">watchAdvertisements()</button>
+      <button id="bt-forget" class="danger">forget()</button>
+      <span class="note" id="bt-status">no device</span>
+   </div>
+   <div id="bt-tree"></div>
+   <details>
+      <summary>Scan all advertisements (<code>requestLEScan</code>, experimental flag)</summary>
+      <div class="row">
+         <label><input type="checkbox" id="bt-scan-repeat"> keep repeated devices</label>
+         <button id="bt-scan">Start LE scan</button>
+         <button id="bt-scan-stop" class="secondary">Stop</button>
+      </div>
+   </details>
+   <div data-log="bt"></div>
+</section>
+
+<!-- ================= SERIAL ================= -->
+<section class="api" id="serial">
+   <h2>Web Serial <code>navigator.serial</code> <span class="badge" data-support="serial"></span></h2>
+   <p class="desc">Open a serial port (USB-serial adapter, Arduino, ESP32, 3D printer, Bluetooth RFCOMM…), stream what it sends and write to it.</p>
+   <h3>Port</h3>
+   <div class="row">
+      <label>USB vendor ID <input class="hexin" id="ser-vid" placeholder="any"></label>
+      <label>product ID <input class="hexin" id="ser-pid" placeholder="any"></label>
+      <label>Bluetooth service class IDs <input id="ser-bt" placeholder="e.g. 00001101-0000-1000-8000-00805f9b34fb"></label>
+   </div>
+   <div class="row">
+      <button id="ser-request">requestPort()</button>
+      <button id="ser-getports" class="secondary">getPorts()</button>
+      <select id="ser-known"><option value="">(previously allowed ports)</option></select>
+      <button id="ser-use-known" class="secondary">Use selected</button>
+      <button id="ser-info" class="secondary">getInfo()</button>
+      <button id="ser-forget" class="danger">forget()</button>
+   </div>
+   <h3>Settings</h3>
+   <div class="row">
+      <label>baud rate <input class="num" id="ser-baud" value="115200" list="ser-bauds"></label>
+      <datalist id="ser-bauds"><option>300</option><option>1200</option><option>2400</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>74880</option><option>115200</option><option>230400</option><option>250000</option><option>460800</option><option>921600</option><option>1000000</option><option>2000000</option></datalist>
+      <label>data bits <select id="ser-data"><option>8</option><option>7</option></select></label>
+      <label>stop bits <select id="ser-stop"><option>1</option><option>2</option></select></label>
+      <label>parity <select id="ser-parity"><option>none</option><option>even</option><option>odd</option></select></label>
+      <label>flow control <select id="ser-flow"><option>none</option><option>hardware</option></select></label>
+      <label>buffer <input class="num" id="ser-buffer" value="4096"></label>
+   </div>
+   <div class="row">
+      <button id="ser-open">Open</button>
+      <button id="ser-close" class="secondary">Close</button>
+      <span class="note" id="ser-status">closed</span>
+   </div>
+   <h3>Control signals</h3>
+   <div class="row">
+      <label><input type="checkbox" id="ser-dtr"> DTR</label>
+      <label><input type="checkbox" id="ser-rts"> RTS</label>
+      <label><input type="checkbox" id="ser-brk"> break</label>
+      <button id="ser-getsig" class="secondary">getSignals()</button>
+      <button id="ser-reset" class="secondary" title="DTR/RTS pulse that resets most Arduino and ESP boards">Reset board (DTR/RTS pulse)</button>
+      <span class="note mono" id="ser-signals"></span>
+   </div>
+   <h3>Terminal</h3>
+   <div class="row">
+      <label>show as <select id="ser-view"><option value="text">text</option><option value="hex">hex</option><option value="both">hex + text</option></select></label>
+      <label><input type="checkbox" id="ser-ts"> timestamps</label>
+      <span class="note mono" id="ser-stats">RX 0 B · TX 0 B</span>
+      <button id="ser-clear" class="small secondary">Clear terminal</button>
+      <button id="ser-save" class="small secondary">Save received bytes</button>
+   </div>
+   <pre class="term" id="ser-term"></pre>
+   <div class="row">
+      <input class="grow" id="ser-input" placeholder="text to send (\n, \r, \xNN escapes) — Enter sends">
+      <select id="ser-mode"><option value="text">text</option><option value="hex">hex</option></select>
+      <select id="ser-eol"><option value="\n">+ LF</option><option value="\r\n">+ CRLF</option><option value="\r">+ CR</option><option value="">no line ending</option></select>
+      <button id="ser-send">Send</button>
+      <label class="btn-like secondary">Send file <input type="file" id="ser-file" hidden></label>
+   </div>
+   <div data-log="ser"></div>
+</section>
+
+<!-- ================= USB ================= -->
+<section class="api" id="usb">
+   <h2>WebUSB <code>navigator.usb</code> <span class="badge" data-support="usb"></span></h2>
+   <p class="desc">Talk to a USB device without a driver: read its descriptors, claim interfaces and run control, bulk and interrupt transfers.
+      Interfaces of protected classes (HID, mass storage, audio/video, smart card…) and devices already owned by an OS driver cannot be claimed.
+      On Windows a device must use the WinUSB driver to be opened.</p>
+   <h3>Device</h3>
+   <div class="row">
+      <label>vendor ID <input class="hexin" id="usb-vid" placeholder="any"></label>
+      <label>product ID <input class="hexin" id="usb-pid" placeholder="any"></label>
+      <label>class code <input class="hexin" id="usb-class" placeholder="any"></label>
+      <button id="usb-request">requestDevice()</button>
+      <button id="usb-getdevices" class="secondary">getDevices()</button>
+      <select id="usb-known"><option value="">(previously allowed devices)</option></select>
+      <button id="usb-use-known" class="secondary">Use selected</button>
+   </div>
+   <div class="row">
+      <button id="usb-open">open()</button>
+      <button id="usb-close" class="secondary">close()</button>
+      <button id="usb-reset" class="secondary">reset()</button>
+      <button id="usb-forget" class="danger">forget()</button>
+      <button id="usb-desc" class="secondary">Read device descriptor</button>
+      <button id="usb-strings" class="secondary">Read string descriptors</button>
+      <span class="note" id="usb-status">no device</span>
+   </div>
+   <pre class="out" id="usb-info">(no device selected)</pre>
+   <h3>Configuration &amp; interfaces</h3>
+   <div class="row">
+      <label>configuration <input class="num" id="usb-config" value="1"></label>
+      <button id="usb-selconfig" class="secondary">selectConfiguration()</button>
+      <label>interface <input class="num" id="usb-iface" value="0"></label>
+      <button id="usb-claim">claimInterface()</button>
+      <button id="usb-release" class="secondary">releaseInterface()</button>
+      <label>alternate <input class="num" id="usb-alt" value="0"></label>
+      <button id="usb-selalt" class="secondary">selectAlternateInterface()</button>
+   </div>
+   <h3>Control transfer</h3>
+   <div class="row">
+      <select id="usb-ct-dir"><option value="in">IN (device → host)</option><option value="out">OUT (host → device)</option></select>
+      <select id="usb-ct-type"><option>standard</option><option>class</option><option selected>vendor</option></select>
+      <select id="usb-ct-recip"><option>device</option><option>interface</option><option>endpoint</option><option>other</option></select>
+      <label>bRequest <input class="hexin" id="usb-ct-req" value="0x00"></label>
+      <label>wValue <input class="hexin" id="usb-ct-value" value="0x0000"></label>
+      <label>wIndex <input class="hexin" id="usb-ct-index" value="0x0000"></label>
+   </div>
+   <div class="row">
+      <label>IN length <input class="num" id="usb-ct-len" value="64"></label>
+      <label class="grow">OUT data <input class="grow hexin" id="usb-ct-data" placeholder="hex bytes, e.g. 01 02 ff"></label>
+      <button id="usb-ct-go">Send control transfer</button>
+   </div>
+   <h3>Bulk / interrupt transfer</h3>
+   <div class="row">
+      <select id="usb-tr-dir"><option value="in">transferIn</option><option value="out">transferOut</option></select>
+      <label>endpoint # <input class="num" id="usb-tr-ep" value="1"></label>
+      <label>IN length <input class="num" id="usb-tr-len" value="64"></label>
+      <label class="grow">OUT data <input class="grow" id="usb-tr-data" placeholder="data"></label>
+      <select id="usb-tr-mode"><option value="hex">hex</option><option value="text">text</option></select>
+      <button id="usb-tr-go">Transfer</button>
+      <button id="usb-poll" class="secondary">Start polling IN</button>
+      <button id="usb-clearhalt" class="secondary">clearHalt()</button>
+   </div>
+   <div data-log="usb"></div>
+</section>
+
+<!-- ================= HID ================= -->
+<section class="api" id="hid">
+   <h2>WebHID <code>navigator.hid</code> <span class="badge" data-support="hid"></span></h2>
+   <p class="desc">Open a Human Interface Device (gamepad, macro pad, barcode scanner, LED controller, UPS, custom firmware…), inspect its report descriptor and exchange input, output and feature reports.
+      Keyboards and mice are protected and mostly unreadable.</p>
+   <h3>Device</h3>
+   <div class="row">
+      <label>vendor ID <input class="hexin" id="hid-vid" placeholder="any"></label>
+      <label>product ID <input class="hexin" id="hid-pid" placeholder="any"></label>
+      <label>usage page <input class="hexin" id="hid-up" placeholder="any"></label>
+      <label>usage <input class="hexin" id="hid-usage" placeholder="any"></label>
+   </div>
+   <div class="row">
+      <button id="hid-request">requestDevice()</button>
+      <button id="hid-getdevices" class="secondary">getDevices()</button>
+      <select id="hid-known"><option value="">(previously allowed devices)</option></select>
+      <button id="hid-use-known" class="secondary">Use selected</button>
+      <button id="hid-open">open()</button>
+      <button id="hid-close" class="secondary">close()</button>
+      <button id="hid-forget" class="danger">forget()</button>
+      <span class="note" id="hid-status">no device</span>
+   </div>
+   <details open><summary>Report descriptor (collections)</summary><pre class="out" id="hid-info">(no device selected)</pre></details>
+   <h3>Input reports</h3>
+   <div class="row">
+      <label><input type="checkbox" id="hid-log-in" checked> log input reports</label>
+      <label><input type="checkbox" id="hid-changed" checked> only when the data changes</label>
+      <span class="note mono" id="hid-rate">0 reports/s</span>
+   </div>
+   <pre class="out mono" id="hid-last">last input report: —</pre>
+   <h3>Send</h3>
+   <div class="row">
+      <label>report ID <input class="hexin" id="hid-rid" value="0"></label>
+      <label class="grow">data <input class="grow hexin" id="hid-data" placeholder="hex bytes (without the report ID)"></label>
+      <button id="hid-send">sendReport()</button>
+      <button id="hid-sendfeat" class="secondary">sendFeatureReport()</button>
+      <button id="hid-recvfeat" class="secondary">receiveFeatureReport()</button>
+   </div>
+   <div data-log="hid"></div>
+</section>
+
+<!-- ================= NFC ================= -->
+<section class="api" id="nfc">
+   <h2>Web NFC <code>NDEFReader</code> <span class="badge" data-support="nfc"></span></h2>
+   <p class="desc">Read and write NDEF tags. Chrome on Android only, the screen must stay on and unlocked; hold the tag against the back of the phone.</p>
+   <div class="row">
+      <button id="nfc-scan">Start scan</button>
+      <button id="nfc-stop" class="secondary">Stop scan</button>
+      <span class="note" id="nfc-status">idle</span>
+   </div>
+   <h3>Write a tag</h3>
+   <div class="row">
+      <label>record <select id="nfc-type">
+         <option value="text">text</option>
+         <option value="url">url</option>
+         <option value="json">mime: application/json</option>
+         <option value="mime">mime: custom type</option>
+         <option value="smart-poster">smart poster (url + title)</option>
+         <option value="empty">empty</option>
+         <option value="unknown">unknown (raw hex)</option>
+      </select></label>
+      <label class="grow">value <input class="grow" id="nfc-value" value="Hello from the web"></label>
+      <label>lang <input class="num" id="nfc-lang" value="en"></label>
+      <label>mime type <input id="nfc-mime" value="text/plain"></label>
+   </div>
+   <div class="row">
+      <label><input type="checkbox" id="nfc-overwrite" checked> overwrite existing data</label>
+      <button id="nfc-write">write()</button>
+      <button id="nfc-ro" class="danger">makeReadOnly() — permanent!</button>
+   </div>
+   <div data-log="nfc"></div>
+</section>
+
+<!-- ================= MIDI ================= -->
+<section class="api" id="midi">
+   <h2>Web MIDI <code>navigator.requestMIDIAccess</code> <span class="badge" data-support="midi"></span></h2>
+   <p class="desc">List MIDI ports, monitor every incoming message and send notes, controllers, program changes, pitch bend or raw bytes (including SysEx).</p>
+   <div class="row">
+      <label><input type="checkbox" id="midi-sysex"> request SysEx</label>
+      <label><input type="checkbox" id="midi-software"> include software synths</label>
+      <button id="midi-request">requestMIDIAccess()</button>
+      <label><input type="checkbox" id="midi-hide-rt" checked> hide clock / active sensing</label>
+   </div>
+   <table><thead><tr><th>dir</th><th>name</th><th>manufacturer</th><th>state</th><th>connection</th><th>id</th></tr></thead><tbody id="midi-ports"></tbody></table>
+   <h3>Send</h3>
+   <div class="row">
+      <label>output <select id="midi-out"><option value="">(none)</option></select></label>
+      <label>channel <select id="midi-ch"></select></label>
+      <label>note <input class="num" id="midi-note" value="60"></label>
+      <label>velocity <input class="num" id="midi-vel" value="100"></label>
+      <button id="midi-noteon">Note on</button>
+      <button id="midi-noteoff" class="secondary">Note off</button>
+      <button id="midi-panic" class="danger">All notes off</button>
+   </div>
+   <div class="row">
+      <label>CC # <input class="num" id="midi-cc" value="1"></label>
+      <label>value <input type="range" id="midi-ccval" min="0" max="127" value="0"></label>
+      <label>program <input class="num" id="midi-prog" value="0"></label>
+      <button id="midi-progsend" class="secondary">Program change</button>
+      <label>pitch bend <input type="range" id="midi-bend" min="-8192" max="8191" value="0"></label>
+   </div>
+   <div class="row">
+      <label class="grow">raw bytes <input class="grow hexin" id="midi-raw" placeholder="90 3c 64  or  f0 7e 7f 06 01 f7 (identity request)"></label>
+      <button id="midi-rawsend">Send raw</button>
+   </div>
+   <p class="note">Play with the mouse, touch or your computer keyboard (A W S E D F T G Y H U J K). Incoming notes light up the keys.</p>
+   <div class="keys" id="midi-keys"></div>
+   <div data-log="midi"></div>
+</section>
+
+<!-- ================= FILE SYSTEM ACCESS ================= -->
+<section class="api" id="fsa">
+   <h2>File System Access <code>showOpenFilePicker</code> <span class="badge" data-support="fsa"></span></h2>
+   <p class="desc">Open, edit and save real files and folders of your disk. Edits are written to the actual file, so use a copy if it matters.</p>
+   <div class="row">
+      <label>start in <select id="fsa-start"><option value="">(default)</option><option>desktop</option><option>documents</option><option>downloads</option><option>music</option><option>pictures</option><option>videos</option></select></label>
+      <label>types <select id="fsa-types"><option value="">any file</option><option value="text">text / code</option><option value="image">images</option></select></label>
+      <label><input type="checkbox" id="fsa-multi"> multiple</label>
+      <button id="fsa-open">showOpenFilePicker()</button>
+      <button id="fsa-save">showSaveFilePicker()</button>
+      <label>dir mode <select id="fsa-dirmode"><option>read</option><option>readwrite</option></select></label>
+      <button id="fsa-dir">showDirectoryPicker()</button>
+   </div>
+   <div class="row">
+      <button id="fsa-remember" class="secondary">Remember current handle (IndexedDB)</button>
+      <button id="fsa-recall" class="secondary">Reopen remembered handle</button>
+      <label class="btn-like secondary">Fallback &lt;input type=file&gt; <input type="file" id="fsa-input" multiple hidden></label>
+   </div>
+   <div class="dropzone" id="fsa-drop">Drop files or folders here (<code>getAsFileSystemHandle()</code>)</div>
+   <div class="grid">
+      <div class="card">
+         <h4>Folder</h4>
+         <div class="row">
+            <button id="fsa-dir-refresh" class="small secondary">Refresh</button>
+            <input id="fsa-newname" placeholder="new name" class="num" style="width:140px">
+            <button id="fsa-newfile" class="small secondary">New file</button>
+            <button id="fsa-newdir" class="small secondary">New folder</button>
+         </div>
+         <div class="tree" id="fsa-tree">(no folder open)</div>
+      </div>
+      <div class="card">
+         <h4>File <span class="note mono" id="fsa-perm"></span></h4>
+         <div class="kv" id="fsa-meta"></div>
+         <div class="row">
+            <label>view <select id="fsa-view"><option value="auto">auto</option><option value="text">text</option><option value="hex">hex</option></select></label>
+            <button id="fsa-write" class="small">Save (createWritable)</button>
+            <button id="fsa-append" class="small secondary">Append line</button>
+            <button id="fsa-rename" class="small secondary">Rename (move)</button>
+            <button id="fsa-delete" class="small danger">Delete from folder</button>
+         </div>
+         <textarea id="fsa-text" rows="10" placeholder="file content"></textarea>
+         <img class="preview" id="fsa-img" hidden alt="">
+      </div>
+   </div>
+   <div data-log="fsa"></div>
+</section>
+
+<!-- ================= OPFS ================= -->
+<section class="api" id="opfs">
+   <h2>Origin Private File System <code>navigator.storage.getDirectory</code> <span class="badge" data-support="opfs"></span></h2>
+   <p class="desc">A private, sandboxed file system for this site. Files survive reloads but are invisible from the OS. Includes a speed test with the synchronous access handle used by SQLite-wasm.</p>
+   <div class="row">
+      <button id="opfs-refresh">Show tree</button>
+      <button id="opfs-estimate" class="secondary">storage.estimate()</button>
+      <button id="opfs-persist" class="secondary">storage.persist()</button>
+      <button id="opfs-wipe" class="danger">Delete everything</button>
+   </div>
+   <div class="row">
+      <label class="grow">path <input class="grow" id="opfs-path" value="notes/hello.txt"></label>
+      <button id="opfs-write">Write file</button>
+      <button id="opfs-read" class="secondary">Read file</button>
+      <button id="opfs-mkdir" class="secondary">Create folder</button>
+      <button id="opfs-rm" class="secondary">Remove</button>
+   </div>
+   <div class="grid">
+      <div class="card"><h4>Tree</h4><div class="tree" id="opfs-tree">(click Show tree)</div></div>
+      <div class="card"><h4>Content</h4><textarea id="opfs-text" rows="8">Hello from the origin private file system!</textarea></div>
+   </div>
+   <h3>Speed test</h3>
+   <div class="row">
+      <label>size <select id="opfs-size"><option value="1">1 MB</option><option value="16" selected>16 MB</option><option value="64">64 MB</option><option value="256">256 MB</option></select></label>
+      <button id="opfs-bench-main">createWritable (main thread)</button>
+      <button id="opfs-bench-worker">createSyncAccessHandle (worker)</button>
+   </div>
+   <div data-log="opfs"></div>
+</section>
+
+<!-- ================= MEDIA ================= -->
+<section class="api" id="media">
+   <h2>Media Capture &amp; Streams <code>navigator.mediaDevices</code> <span class="badge" data-support="media,display"></span></h2>
+   <p class="desc">Cameras, microphones and screen capture: pick a device and constraints, inspect what the hardware really delivers, tune camera controls live, take photos and record.</p>
+   <div class="row">
+      <button id="md-enum">enumerateDevices()</button>
+      <button id="md-supported" class="secondary">getSupportedConstraints()</button>
+      <button id="md-selectout" class="secondary">selectAudioOutput()</button>
+   </div>
+   <table><thead><tr><th>kind</th><th>label</th><th>deviceId</th><th>groupId</th></tr></thead><tbody id="md-devices"></tbody></table>
+   <h3>Camera &amp; microphone (getUserMedia)</h3>
+   <div class="row">
+      <label><input type="checkbox" id="md-v" checked> video</label>
+      <label>camera <select id="md-cam"><option value="">(default)</option></select></label>
+      <label>width <input class="num" id="md-w" placeholder="1280"></label>
+      <label>height <input class="num" id="md-h" placeholder="720"></label>
+      <label>fps <input class="num" id="md-fps" placeholder="30"></label>
+      <label>facing <select id="md-facing"><option value="">any</option><option>user</option><option>environment</option></select></label>
+      <label><input type="checkbox" id="md-ptz"> request pan/tilt/zoom</label>
+   </div>
+   <div class="row">
+      <label><input type="checkbox" id="md-a" checked> audio</label>
+      <label>microphone <select id="md-mic"><option value="">(default)</option></select></label>
+      <label><input type="checkbox" id="md-ec" checked> echo cancellation</label>
+      <label><input type="checkbox" id="md-ns" checked> noise suppression</label>
+      <label><input type="checkbox" id="md-agc" checked> auto gain</label>
+      <label>channels <input class="num" id="md-chan" placeholder="1"></label>
+   </div>
+   <div class="row">
+      <button id="md-start">getUserMedia()</button>
+      <button id="md-stop" class="secondary">Stop</button>
+   </div>
+   <h3>Screen capture (getDisplayMedia)</h3>
+   <div class="row">
+      <label>preferred surface <select id="md-surface"><option value="">any</option><option>monitor</option><option>window</option><option>browser</option></select></label>
+      <label><input type="checkbox" id="md-sa" checked> capture audio</label>
+      <label><input type="checkbox" id="md-cur"> prefer current tab</label>
+      <label><input type="checkbox" id="md-cursor" checked> show cursor</label>
+      <button id="md-screen">getDisplayMedia()</button>
+      <button id="md-screen-stop" class="secondary">Stop</button>
+   </div>
+   <div class="grid">
+      <div class="card">
+         <h4>Camera / mic preview</h4>
+         <video id="md-video" autoplay playsinline muted></video>
+         <div class="row"><span class="note">mic level</span><div class="meter grow"><div id="md-meter"></div></div></div>
+         <div class="row">
+            <button id="md-snap" class="small secondary">Snapshot (canvas)</button>
+            <button id="md-photo" class="small secondary">ImageCapture.takePhoto()</button>
+         </div>
+         <img class="preview" id="md-shot" hidden alt="snapshot">
+      </div>
+      <div class="card">
+         <h4>Screen preview</h4>
+         <video id="md-svideo" autoplay playsinline muted></video>
+      </div>
+   </div>
+   <h3>Tracks (settings, capabilities, live controls)</h3>
+   <div id="md-tracks" class="grid"><p class="note">No live track.</p></div>
+   <h3>Recording (MediaRecorder)</h3>
+   <div class="row">
+      <label>source <select id="md-recsrc"><option value="cam">camera / mic</option><option value="screen">screen</option><option value="both">screen + mic</option></select></label>
+      <label>format <select id="md-mime"></select></label>
+      <label>bitrate (kbps) <input class="num" id="md-bitrate" placeholder="auto"></label>
+      <button id="md-rec">Start recording</button>
+      <button id="md-recstop" class="secondary">Stop</button>
+      <span class="note mono" id="md-recstat"></span>
+   </div>
+   <video id="md-playback" controls hidden></video>
+   <div data-log="md"></div>
+</section>
+
+<!-- ================= WEB AUDIO ================= -->
+<section class="api" id="audio">
+   <h2>Web Audio <code>AudioContext</code> <span class="badge" data-support="webaudio"></span></h2>
+   <p class="desc">Generate sound, test every output channel, route the microphone, pick the output device and look at the signal. Start at a low volume.</p>
+   <div class="row">
+      <label>latency hint <select id="au-latency"><option>interactive</option><option>balanced</option><option>playback</option></select></label>
+      <label>sample rate <input class="num" id="au-rate" placeholder="device"></label>
+      <button id="au-create">Create context</button>
+      <button id="au-resume" class="secondary">resume()</button>
+      <button id="au-suspend" class="secondary">suspend()</button>
+      <button id="au-close" class="danger">close()</button>
+   </div>
+   <div class="kv" id="au-info"></div>
+   <h3>Output device</h3>
+   <div class="row">
+      <select id="au-sink"><option value="">(default output)</option></select>
+      <button id="au-sinks" class="secondary">List outputs</button>
+      <button id="au-setsink">AudioContext.setSinkId()</button>
+   </div>
+   <h3>Signal generator</h3>
+   <div class="row">
+      <label>wave <select id="au-wave"><option>sine</option><option>square</option><option>sawtooth</option><option>triangle</option><option value="noise">white noise</option><option value="pink">pink noise</option><option value="sweep">sweep 20 Hz → 20 kHz</option></select></label>
+      <label>freq <input type="range" id="au-freq" min="20" max="20000" value="440" step="1"> <span class="mono" id="au-freq-v">440 Hz</span></label>
+      <label>volume <input type="range" id="au-gain" min="0" max="1" step="0.01" value="0.15"> <span class="mono" id="au-gain-v">15%</span></label>
+      <label>pan <input type="range" id="au-pan" min="-1" max="1" step="0.01" value="0"></label>
+      <button id="au-play">Play</button>
+      <button id="au-stop" class="secondary">Stop</button>
+   </div>
+   <div class="row">
+      <button id="au-channels" class="secondary">Channel test (beep each output channel)</button>
+      <button id="au-worklet" class="secondary">AudioWorklet tone</button>
+      <button id="au-latencytest" class="secondary">Measure output → mic loopback latency</button>
+   </div>
+   <h3>Microphone input</h3>
+   <div class="row">
+      <button id="au-mic">Connect microphone</button>
+      <button id="au-micoff" class="secondary">Disconnect</button>
+      <label><input type="checkbox" id="au-monitor"> monitor through speakers (use headphones!)</label>
+      <label>view <select id="au-view"><option value="wave">oscilloscope</option><option value="fft">spectrum</option></select></label>
+      <span class="note mono" id="au-peak"></span>
+   </div>
+   <canvas class="viz" id="au-canvas" width="900" height="220" style="width:100%;height:220px"></canvas>
+   <div data-log="au"></div>
+</section>
+
+<!-- ================= SENSORS ================= -->
+<section class="api" id="sensors">
+   <h2>Sensors <code>Generic Sensor API · DeviceMotionEvent</code> <span class="badge" data-support="sensors,motion"></span></h2>
+   <p class="desc">Raw readings from the motion and environment sensors of the device (mostly phones, tablets and some laptops).</p>
+   <div class="row">
+      <label>frequency (Hz) <input class="num" id="sn-freq" value="30"></label>
+      <label>reference frame <select id="sn-frame"><option>device</option><option>screen</option></select></label>
+      <button id="sn-startall">Start all</button>
+      <button id="sn-stopall" class="secondary">Stop all</button>
+   </div>
+   <div class="grid" id="sn-grid"></div>
+   <h3>Legacy events (work on iOS / Firefox too)</h3>
+   <div class="row">
+      <button id="sn-legacy">Listen to devicemotion / deviceorientation</button>
+      <button id="sn-legacy-stop" class="secondary">Stop</button>
+   </div>
+   <div class="grid">
+      <div class="card"><h4>devicemotion</h4><pre class="out" id="sn-motion">—</pre><canvas class="spark" id="sn-motion-spark"></canvas></div>
+      <div class="card"><h4>deviceorientation</h4><pre class="out" id="sn-orient">—</pre><canvas class="spark" id="sn-orient-spark"></canvas></div>
+   </div>
+   <div data-log="sn"></div>
+</section>
+
+<!-- ================= GAMEPAD ================= -->
+<section class="api" id="gamepad">
+   <h2>Gamepad <code>navigator.getGamepads</code> <span class="badge" data-support="gamepad"></span></h2>
+   <p class="desc">Connect a controller and press any button so the browser exposes it. Every button, trigger and axis is shown live; rumble works on most Xbox / PlayStation pads.</p>
+   <div class="row">
+      <label>duration (ms) <input class="num" id="gp-dur" value="500"></label>
+      <label>strong <input type="range" id="gp-strong" min="0" max="1" step="0.05" value="1"></label>
+      <label>weak <input type="range" id="gp-weak" min="0" max="1" step="0.05" value="0.5"></label>
+      <label>left trigger <input type="range" id="gp-lt" min="0" max="1" step="0.05" value="0"></label>
+      <label>right trigger <input type="range" id="gp-rt" min="0" max="1" step="0.05" value="0"></label>
+   </div>
+   <div id="gp-list"><p class="note">No gamepad yet — connect one and press a button.</p></div>
+   <div data-log="gp"></div>
+</section>
+
+<!-- ================= CLIPBOARD ================= -->
+<section class="api" id="clipboard">
+   <h2>Async Clipboard <code>navigator.clipboard</code> <span class="badge" data-support="clipboard"></span></h2>
+   <p class="desc">Read and write text, HTML, images and custom formats on the system clipboard.</p>
+   <textarea id="cb-text" rows="3">Copied by the browser clipboard test bench ✂️</textarea>
+   <div class="row">
+      <button id="cb-writetext">writeText()</button>
+      <button id="cb-readtext" class="secondary">readText()</button>
+      <button id="cb-read">read() — every format</button>
+      <button id="cb-writehtml" class="secondary">write() text/html + text/plain</button>
+      <button id="cb-writeimg" class="secondary">write() generated PNG</button>
+      <button id="cb-writecustom" class="secondary">write() custom "web " format</button>
+      <button id="cb-supports" class="secondary">ClipboardItem.supports()</button>
+   </div>
+   <div class="dropzone" id="cb-paste" tabindex="0">Click here and press Ctrl+V / ⌘V to inspect a paste event (no permission needed)</div>
+   <div id="cb-items"></div>
+   <div data-log="cb"></div>
+</section>
+
+<!-- ================= MISC ================= -->
+<section class="api" id="misc">
+   <h2>Other system APIs</h2>
+   <p class="desc">Location, vibration, power, network, screens, fonts, notifications, GPU and other bits of the system reachable from a page.</p>
+   <div class="grid" id="misc-grid"></div>
+   <div data-log="misc"></div>
+</section>
+
+<p class="note">Part of <a href="/">leonllr.ch</a> · <a href="https://github.com/leonllrmc/leonllr_website">source code</a> · <a href="#" onclick="llrCookieSettings(); return false;">cookie settings</a></p>
+</main>
+</div>
+</body>
+</html>
