@@ -11,15 +11,8 @@
 
    <!-- <link rel="alternate" type="application/rss+xml" title="RSS Feed" href="https://leonllr.ch" /> -->
 
-   <!-- Google tag (gtag.js) -->
-   <script async src="https://www.googletagmanager.com/gtag/js?id=G-RG0P138MY0"></script>
-   <script>
-   window.dataLayer = window.dataLayer || [];
-   function gtag(){dataLayer.push(arguments);}
-   gtag('js', new Date());
-
-   gtag('config', 'G-RG0P138MY0');
-   </script>
+   <!-- Google Analytics, only loaded after cookie consent (see analytics.js) -->
+   <script src="/analytics.js"></script>
    
    <!-- Compiled and minified CSS -->
    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/css/materialize.min.css">
@@ -97,6 +90,7 @@
          <li><a class="grey-text text-lighten-3" href="https://github.com/leonllrmc">My github</a></li>
          <li><a class="grey-text text-lighten-3" href="https://discordapp.com/users/590995193680101378">DM me on discord</a></li>
          <li><a class="grey-text text-lighten-3" href="https://www.tindie.com/stores/llrshop/">My Tindie store</a></li>
+         <li><a class="grey-text text-lighten-3" href="#" onclick="llrCookieSettings(); return false;">Cookie settings</a></li>
          </ul>
       </div>
    </div>
