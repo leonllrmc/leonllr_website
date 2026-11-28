@@ -1,4 +1,4 @@
-// Google Analytics for the main site, with a
+// Google Analytics for the main site (Tag Manager container GTM-PNF84HJ9), with a
 // cookie consent banner.
 //
 // Nothing from Google is loaded and no cookie is set until the visitor clicks
@@ -6,7 +6,9 @@
 // time with llrCookieSettings() (the "Cookie settings" link in the footer).
 // Google consent mode is set as well, ads storage stays denied in every case.
 (function () {
-   const TAG_ID = "G-RG0P138MY0"; // TODO: main-site Google tag (still the llrblog one for now)
+   // Google tag of the main site: a Tag Manager container (GTM-...) is loaded
+   // with gtm.js, a plain Google tag (G-... / GT-...) with gtag/js + config
+   const TAG_ID = "GTM-PNF84HJ9";
    const SUBJECT = "pages"; // "...see which <SUBJECT> are read" in the banner
    // shared with the main site (same origin), so one choice covers both
    const STORAGE_KEY = "llr-analytics-consent"; // "granted" | "denied"
@@ -33,11 +35,12 @@
       gtag("consent", "update", { analytics_storage: "granted" });
       if (loaded) return;
       loaded = true;
+      const isContainer = TAG_ID.startsWith("GTM-");
       gtag("js", new Date());
-      gtag("config", TAG_ID);
+      if (!isContainer) gtag("config", TAG_ID); // a container configures its own tags
       const script = document.createElement("script");
       script.async = true;
-      script.src = "https://www.googletagmanager.com/gtag/js?id=" + TAG_ID;
+      script.src = "https://www.googletagmanager.com/" + (isContainer ? "gtm.js" : "gtag/js") + "?id=" + TAG_ID;
       document.head.appendChild(script);
    }
 
