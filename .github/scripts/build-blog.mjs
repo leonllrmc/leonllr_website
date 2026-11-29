@@ -30,6 +30,9 @@
 //   --site-url   public origin of the site, used for the absolute URLs social
 //                media needs (og:url, canonical, local preview images). Without
 //                it those tags are left out and only absolute images are used.
+//   --analytics-tag  Google tag (G-...) or Tag Manager container (GTM-...) to use
+//                in this deployment: replaces TAG_ID in analytics.js, so the
+//                blog repo keeps its own tag for its other deployments (Vercel).
 import fs from "node:fs";
 import path from "node:path";
 import * as cheerio from "cheerio";
@@ -37,12 +40,12 @@ import showdown from "showdown";
 
 function usage(msg) {
   if (msg) console.error(`error: ${msg}`);
-  console.error("usage: node build-blog.mjs <blog_dir> <out_dir> [--base /blog] [--site-url https://example.com]");
+  console.error("usage: node build-blog.mjs <blog_dir> <out_dir> [--base /blog] [--site-url https://example.com] [--analytics-tag G-XXXX]");
   process.exit(2);
 }
 
 const args = process.argv.slice(2);
-const options = { base: "", "site-url": "" };
+const options = { base: "", "site-url": "", "analytics-tag": "" };
 const positional = [];
 for (let i = 0; i < args.length; i++) {
   const m = args[i].match(/^--([a-z-]+)(?:=(.*))?$/);
@@ -56,6 +59,8 @@ let base = options.base.replace(/^\/*/, "/").replace(/\/+$/, "");
 if (base === "/") base = "";
 const siteUrl = options["site-url"].replace(/\/+$/, "");
 if (siteUrl && !/^https?:\/\/[^/]+$/i.test(siteUrl)) usage("--site-url must be an origin like https://example.com");
+const analyticsTag = options["analytics-tag"].trim();
+if (analyticsTag && !/^(G|GT|GTM|AW|DC)-[A-Z0-9]+$/.test(analyticsTag)) usage(`--analytics-tag ${analyticsTag} is not a Google tag ID`);
 
 {
   const rel = path.relative(srcDir, outDir);
@@ -231,6 +236,16 @@ if (fs.existsSync(path.join(srcDir, "logo.webp")) && !fs.existsSync(path.join(sr
     const dest = /^[a-z][a-z0-9+.-]*:\/\//i.test(notFound.dest) ? notFound.dest : base + notFound.dest;
     fs.writeFileSync(htaccess, (current ? current.replace(/\n*$/, "\n\n") : "") + `ErrorDocument 404 ${dest}\n`);
   }
+}
+
+// Analytics tag of this deployment (the copy in the blog repo is for Vercel)
+if (analyticsTag) {
+  const file = path.join(outDir, "analytics.js");
+  const js = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const pattern = /(const TAG_ID = ")[^"]*(")/;
+  if (!pattern.test(js)) throw new Error("--analytics-tag: no `const TAG_ID = \"...\"` found in analytics.js");
+  fs.writeFileSync(file, js.replace(pattern, `$1${analyticsTag}$2`));
+  console.log(`analytics.js: tag set to ${analyticsTag}`);
 }
 
 // 2) load metadata

@@ -21,6 +21,9 @@ env:
   SITE_URL: https://leonllr.ch # public origin (social-media tags, sitemaps)
   SITE_PREFIX: /blog # URL the blog is served under
   IMAGE_HOST: https://llrblog.vercel.app # blog images stay on Vercel
+  # Google tag of leonllr.ch/blog (G-... or GTM-...), replaces the one in the
+  # blog repo (kept for the Vercel copy). Empty: keep the blog repo's tag.
+  BLOG_ANALYTICS_TAG: ""
 
 jobs:
   build:
@@ -50,7 +53,7 @@ jobs:
         run: bash ./.github/scripts/rewrite-image-links.sh blog "$IMAGE_HOST" "$SITE_PREFIX"
 
       - name: Build static site
-        run: node .github/scripts/build-blog.mjs blog "dist$SITE_PREFIX" --base "$SITE_PREFIX" --site-url "$SITE_URL"
+        run: node .github/scripts/build-blog.mjs blog "dist$SITE_PREFIX" --base "$SITE_PREFIX" --site-url "$SITE_URL" --analytics-tag "$BLOG_ANALYTICS_TAG"
 
       # Everything else in this repo (main page, contact, images...) goes to the
       # site root, plus the root sitemap index (main pages + blog) and robots.txt.

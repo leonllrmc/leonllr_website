@@ -217,6 +217,145 @@ html, :root
    overflow: visible!important;
 }
 
-p {
-   text-size-adjust: 250%;
+/* keep phones from inflating text on their own (sizes are set below) */
+html {
+   -webkit-text-size-adjust: 100%;
+   text-size-adjust: 100%;
+}
+
+/* embedded media never wider than the text column */
+#article-markdown iframe {
+   max-width: 100%;
+}
+
+#article-markdown iframe {
+   aspect-ratio: 16 / 9;
+   height: auto;
+}
+
+#article-markdown pre,
+#article-markdown table {
+   display: block;
+   max-width: 100%;
+   overflow-x: auto;
+}
+
+/* long words / URLs (e.g. an email address) wrap instead of widening the page */
+h1, h2, h3, h4, h5, p, li, a {
+   overflow-wrap: break-word;
+}
+
+
+/* ---------- tablets and phones ---------- */
+@media only screen and (max-width: 992px) {
+   /* Materialize hides the nav links below 992px and has no menu to replace
+      them: keep them visible, small, on the right */
+   nav ul#nav-mobile.hide-on-med-and-down {
+      display: block !important;
+   }
+
+   nav ul#nav-mobile a {
+      padding: 0 12px;
+   }
+}
+
+/* ---------- phones ---------- */
+@media only screen and (max-width: 600px) {
+   /* "html body" outranks Materialize, which is loaded after this file */
+   html body h1 { font-size: 2.3rem; line-height: 1.2; }
+   html body h2 { font-size: 2rem; line-height: 1.2; }
+   html body h3 { font-size: 1.7rem; line-height: 1.25; }
+   html body h4 { font-size: 1.3rem; line-height: 1.3; }
+   html body h5 { font-size: 1.15rem; }
+
+   /* navbar: logo + name on the left instead of a centered, oversized logo */
+   html body nav .brand-logo {
+      left: 0;
+      transform: none;
+      margin-left: 10px;
+      font-size: 1.6rem;
+      white-space: nowrap;
+   }
+
+   .img-logo {
+      height: 40px;
+      width: auto;
+      max-height: none;
+      vertical-align: middle;
+   }
+
+   /* project page: image above the title instead of floated beside it */
+   #project-infos img,
+   #project-infos div {
+      float: none !important;
+   }
+
+   .project-img-big {
+      display: block;
+      width: calc(100% - 30px);
+      max-width: 320px;
+      margin: 15px auto 0;
+   }
+
+   #project-infos h2,
+   #project-infos h4 {
+      margin-left: 15px;
+      margin-right: 15px;
+   }
+
+   /* the spacer that made room for the floats */
+   #project-infos ~ div[style*="28vh"] {
+      margin-bottom: 0 !important;
+   }
+
+   #project-infos ~ br {
+      display: none;
+   }
+
+   /* article cards: one full-width column */
+   .col:has(.card-article),
+   .col:has(.card-article):first-child {
+      width: 100% !important;
+      margin: 0 !important;
+   }
+
+   .card-article {
+      max-width: none;
+      min-width: 0;
+   }
+
+   /* project cards on the home page */
+   .project-logo {
+      width: 96px;
+      max-height: 96px;
+   }
+
+   /* article page */
+   #article-markdown {
+      margin: 12px !important;
+   }
+
+   #article-markdown img,
+   #article-markdown video {
+      min-width: 0;
+      max-width: 100%;
+      height: auto;
+      margin: 5px 0;
+   }
+
+   .article-top-background {
+      max-height: 25vh;
+   }
+
+   /* contact page: its text is written as h2 */
+   html body > h2 {
+      font-size: 1.6rem;
+      margin-left: 15px !important;
+      margin-right: 15px;
+   }
+
+   .page-footer .footer-copyright .right {
+      float: none !important;
+      display: block;
+   }
 }
