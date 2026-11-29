@@ -73,3 +73,23 @@ jobs:
           done < <(find . -type f \( -name '*.html' -o -name '*.css' -o -name '*.js' \) ! -path './blog/projects/*/img/*' | sort)
           echo "$checked files checked, $missing missing"
           [ "$missing" = 0 ]
+
+      # Only on failure (e.g. "552 Quota exceeded", the host has 10 MB): show
+      # what takes the space on the server, read-only.
+      - name: Show what uses the host's space
+        if: failure()
+        env:
+          FTP_HOST: h2park-8d750cc5.infomaniak.ch
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          sudo apt-get install -y -qq lftp > /dev/null
+          lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST" -e '
+            set ftp:ssl-allow no;
+            echo "== top level (hidden files included)";
+            cls -la /;
+            echo "== biggest folders (KB)";
+            du -k --max-depth=3 / | sort -rn | head -30;
+            echo "== biggest files (KB)";
+            du -ak / | sort -rn | head -30;
+            quit'
