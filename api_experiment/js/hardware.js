@@ -37,19 +37,98 @@
       });
    }
 
-   let device = null;
-   let scan = null;
-   let known = [];
+   let device = null, scan = null, known = [];
+   let manual = false;          // the current disconnect was asked for
+   let reconnecting = false;
+   let connectedAt = 0, drops = 0, keepTimer = null, keepFails = 0;
+   const notifyWanted = new Set(); // "service|characteristic" to restore after a reconnect
+   let chars = new Map();          // same key -> { c, row }
    const status = (t) => ($("bt-status").textContent = t);
+   const label = () => device ? device.name || "(unnamed)" : "no device";
+
+   const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out after ${ms} ms`)), ms))]);
+
+   // Overlapping GATT operations make several stacks (Windows, some Android
+   // phones) fail with NetworkError or drop the link: run them one by one.
+   let queue = Promise.resolve();
+   function gattOp(what, fn, ms = 10000) {
+      const p = queue.then(() => {
+         if (!device?.gatt.connected) throw new Error(`${what}: not connected`);
+         return withTimeout(fn(), ms, what);
+      });
+      queue = p.catch(() => {});
+      return p;
+   }
 
    function setDevice(d) {
+      if (device && device !== d && device.gatt.connected) { manual = true; device.gatt.disconnect(); }
       device = d;
-      status(`${d.name || "(unnamed)"} · id ${d.id}`);
-      log.ok(`Selected device "${d.name || "(unnamed)"}" id=${d.id}`);
+      chars = new Map();
+      notifyWanted.clear();
+      $("bt-tree").textContent = "";
+      status(`${label()} · id ${d.id}`);
+      log.ok(`Selected device "${label()}" id=${d.id}`);
       if (d._hooked) return;
       d._hooked = true;
-      d.addEventListener("gattserverdisconnected", () => { log.warn(`${d.name || d.id}: GATT disconnected`); status("disconnected"); });
+      d.addEventListener("gattserverdisconnected", () => { if (d === device) onDisconnected(); });
       d.addEventListener("advertisementreceived", (e) => logAdvert(e));
+   }
+
+   function onDisconnected() {
+      stopKeepAlive();
+      const secs = connectedAt ? ((Date.now() - connectedAt) / 1000).toFixed(1) : "?";
+      connectedAt = 0;
+      if (manual) { log.info(`Disconnected (requested) after ${secs} s`); status(`${label()} · disconnected`); return; }
+      drops++;
+      log.warn(`Unexpected disconnect #${drops} after ${secs} s connected (usually the peripheral or the OS stack dropped the link)`);
+      status(`${label()} · link lost`);
+      if (checked("bt-auto")) reconnect();
+   }
+
+   async function reconnect() {
+      if (reconnecting) return;
+      reconnecting = true;
+      try {
+         for (let i = 0; i < 8; i++) {
+            const wait = Math.min(1000 * 2 ** i, 15000);
+            status(`${label()} · reconnecting in ${wait / 1000} s (try ${i + 1}/8)`);
+            await sleep(wait);
+            if (manual || !device || device.gatt.connected) return;
+            try {
+               await connect(true);
+               log.ok(`Reconnected after ${i + 1} attempt(s)`);
+               return;
+            } catch (e) { log.warn(`reconnect ${i + 1} failed: ${errText(e)}`); }
+         }
+         log.err("Gave up reconnecting, click Connect to try again");
+         status(`${label()} · disconnected`);
+      } finally { reconnecting = false; }
+   }
+
+   async function connect(auto = false) {
+      needDevice();
+      manual = false;
+      for (let attempt = 1; ; attempt++) {
+         try {
+            if (!auto) log.info(`Connecting (attempt ${attempt})…`);
+            const t = performance.now();
+            await withTimeout(device.gatt.connect(), 15000, "gatt.connect()");
+            log.ok(`Connected in ${(performance.now() - t).toFixed(0)} ms`);
+            break;
+         } catch (e) {
+            if (attempt >= 3 || manual) throw e;
+            log.warn(`connect attempt ${attempt} failed: ${errText(e)}`);
+            await sleep(500 * attempt);
+         }
+      }
+      connectedAt = Date.now();
+      status(`${label()} · connected`);
+      // some stacks report "connected" before service discovery is possible
+      const settle = num(val("bt-settle")) || 0;
+      if (settle) await sleep(settle);
+      await discover();
+      await restoreNotifications();
+      startKeepAlive();
    }
 
    function logAdvert(e) {
@@ -99,20 +178,13 @@
 
    const needDevice = () => { if (!device) throw new Error("Request a device first"); };
 
-   on("bt-connect", log, async () => {
-      needDevice();
-      log.info("Connecting…");
-      const t = performance.now();
-      await device.gatt.connect();
-      log.ok(`Connected in ${(performance.now() - t).toFixed(0)} ms`);
-      status(`${device.name || "(unnamed)"} · connected`);
-      await discover();
-   });
+   on("bt-connect", log, () => connect());
    on("bt-discover", log, () => discover());
-   on("bt-disconnect", log, () => { needDevice(); device.gatt.disconnect(); });
+   on("bt-disconnect", log, () => { needDevice(); manual = true; device.gatt.disconnect(); if (!connectedAt) status(`${label()} · disconnected`); });
    on("bt-forget", log, async () => {
       needDevice();
       need(device.forget, "BluetoothDevice.forget()");
+      manual = true;
       await device.forget();
       log.ok("Device forgotten (permission revoked)");
       device = null;
@@ -137,13 +209,41 @@
    });
    on("bt-scan-stop", log, () => { scan?.stop(); scan = null; log.info("LE scan stopped"); });
 
+   /* keep-alive: some peripherals drop an idle link after a few seconds */
+   function startKeepAlive() {
+      stopKeepAlive();
+      if (!checked("bt-keepalive")) return;
+      keepFails = 0;
+      keepTimer = setInterval(async () => {
+         if (!device?.gatt.connected) return;
+         const readable = [...chars.values()].map((x) => x.c).filter((c) => c.properties.read);
+         const target = readable.find((c) => c.uuid.startsWith("00002a19")) || readable[0];
+         try {
+            if (target) await gattOp("keep-alive read", () => target.readValue());
+            else await gattOp("keep-alive", () => device.gatt.getPrimaryServices());
+            keepFails = 0;
+         } catch (e) { log.warn(`keep-alive failed (${++keepFails}): ${errText(e)}`); }
+      }, Math.max(1, num(val("bt-keepint")) || 10) * 1000);
+      log.info(`Keep-alive every ${Math.max(1, num(val("bt-keepint")) || 10)} s`);
+   }
+   function stopKeepAlive() { clearInterval(keepTimer); keepTimer = null; }
+   on("bt-keepalive", log, () => (device?.gatt.connected ? (checked("bt-keepalive") ? startKeepAlive() : stopKeepAlive()) : null), "change");
+
    async function discover() {
       needDevice();
       if (!device.gatt.connected) throw new Error("Not connected");
       const tree = $("bt-tree");
       tree.textContent = "Discovering…";
-      const services = await device.gatt.getPrimaryServices();
+      let services;
+      try { services = await gattOp("getPrimaryServices()", () => device.gatt.getPrimaryServices(), 15000); }
+      catch (e) {
+         // the first discovery right after connecting sometimes fails on Windows
+         log.warn(`discovery failed (${errText(e)}), retrying once`);
+         await sleep(500);
+         services = await gattOp("getPrimaryServices()", () => device.gatt.getPrimaryServices(), 15000);
+      }
       tree.textContent = "";
+      chars = new Map();
       log.info(`${services.length} primary service(s) reachable`);
       for (const s of services) {
          const box = document.createElement("div");
@@ -151,14 +251,28 @@
          box.innerHTML = `<div class="hd"></div>`;
          box.firstChild.textContent = `${uuidName(s.uuid)}  ${s.uuid}`;
          tree.append(box);
-         let chars = [];
-         try { chars = await s.getCharacteristics(); } catch (e) { log.err(e); }
-         for (const c of chars) box.append(charRow(c));
+         let list = [];
+         try { list = await gattOp(`getCharacteristics(${uuidName(s.uuid)})`, () => s.getCharacteristics()); }
+         catch (e) { log.warn(`${uuidName(s.uuid)}: ${errText(e)}`); }
+         for (const c of list) {
+            const row = charRow(c);
+            chars.set(`${s.uuid}|${c.uuid}`, { c, row });
+            box.append(row);
+         }
+      }
+   }
+
+   async function restoreNotifications() {
+      for (const key of notifyWanted) {
+         const x = chars.get(key);
+         if (!x) { log.warn(`cannot restore notifications for ${key}: characteristic gone`); continue; }
+         try { await x.row._notify(true); } catch (e) { log.warn(`restore notifications ${uuidName(x.c.uuid)}: ${errText(e)}`); }
       }
    }
 
    function charRow(c) {
       const p = c.properties;
+      const key = `${c.service.uuid}|${c.uuid}`;
       const props = ["broadcast", "read", "writeWithoutResponse", "write", "notify", "indicate", "authenticatedSignedWrites", "reliableWrite", "writableAuxiliaries"].filter((k) => p[k]);
       const row = document.createElement("div");
       row.className = "gatt-char";
@@ -185,42 +299,55 @@
       if (!p.notify && !p.indicate) b("notify").disabled = true;
       if (!p.write && !p.writeWithoutResponse) { input.disabled = true; mode.disabled = true; }
       const name = uuidName(c.uuid);
-      const show = (v) => { valEl.textContent = interpret(v); };
+      let count = 0;
+      const show = (v, extra = "") => { valEl.textContent = interpret(v) + extra; };
 
       on(b("read"), log, async () => {
-         const v = await c.readValue();
+         const v = await gattOp(`read ${name}`, () => c.readValue());
          show(v);
          log.data(`read ${name}: ${dump(v)}`);
       });
       const write = async (withResp) => {
          const data = parseData(input.value, mode.value);
-         if (withResp) await c.writeValueWithResponse(data);
-         else await c.writeValueWithoutResponse(data);
+         // large writes are split to the usual 20-byte ATT payload when no response is expected
+         if (withResp) await gattOp(`write ${name}`, () => c.writeValueWithResponse(data));
+         else for (let i = 0; i < data.length || i === 0; i += 20) {
+            const part = data.subarray(i, i + 20);
+            await gattOp(`write ${name}`, () => c.writeValueWithoutResponse(part));
+            if (data.length <= 20) break;
+         }
          log.ok(`wrote ${name}${withResp ? "" : " (no response)"}: ${dump(data)}`);
       };
       on(b("write"), log, () => write(true));
       on(b("wnr"), log, () => write(false));
       let notifying = false;
-      const onChange = (e) => { show(e.target.value); log.data(`notify ${name}: ${dump(e.target.value)}`); };
-      on(b("notify"), log, async () => {
-         if (!notifying) {
-            await c.startNotifications();
+      const onChange = (e) => {
+         count++;
+         show(e.target.value, `\n(${count} notifications)`);
+         if (checked("bt-lognotify")) log.data(`notify ${name}: ${dump(e.target.value)}`);
+      };
+      row._notify = async (onOff) => {
+         if (onOff) {
+            await gattOp(`startNotifications ${name}`, () => c.startNotifications());
             c.addEventListener("characteristicvaluechanged", onChange);
+            notifyWanted.add(key);
             b("notify").textContent = "Stop notifications";
             log.ok(`notifications on for ${name}`);
          } else {
-            await c.stopNotifications();
             c.removeEventListener("characteristicvaluechanged", onChange);
+            notifyWanted.delete(key);
             b("notify").textContent = "Start notifications";
+            await gattOp(`stopNotifications ${name}`, () => c.stopNotifications());
             log.info(`notifications off for ${name}`);
          }
-         notifying = !notifying;
-      });
+         notifying = onOff;
+      };
+      on(b("notify"), log, () => row._notify(!notifying));
       on(b("desc"), log, async () => {
-         const ds = await c.getDescriptors();
+         const ds = await gattOp(`getDescriptors ${name}`, () => c.getDescriptors());
          if (!ds.length) log.info(`${name}: no descriptors`);
          for (const d of ds) {
-            try { log.data(`descriptor ${uuidName(d.uuid)} (${d.uuid}): ${dump(await d.readValue())}`); }
+            try { log.data(`descriptor ${uuidName(d.uuid)} (${d.uuid}): ${dump(await gattOp("read descriptor", () => d.readValue()))}`); }
             catch (e) { log.warn(`descriptor ${d.uuid}: ${errText(e)}`); }
          }
       });

@@ -272,6 +272,23 @@ const FEATURES = [
    ["webxr", "WebXR", () => "xr" in navigator, "misc"],
    ["speech", "Speech Synthesis", () => "speechSynthesis" in window, "misc"],
    ["barcode", "Barcode Detection", () => "BarcodeDetector" in window, "misc"],
+   ["orientation", "Screen Orientation", () => !!screen.orientation, "misc"],
+   ["pointer", "Pointer Events (pen, touch)", () => "PointerEvent" in window, "input"],
+   ["pointerlock", "Pointer Lock (raw mouse)", () => "requestPointerLock" in Element.prototype, "input"],
+   ["webcodecs", "WebCodecs (hardware codecs)", () => "VideoEncoder" in window, "codecs"],
+   ["mediacap", "Media Capabilities", () => "mediaCapabilities" in navigator, "codecs"],
+   ["webauthn", "WebAuthn (security keys, biometrics)", () => "PublicKeyCredential" in window, "webauthn"],
+   ["speechrec", "Speech Recognition", () => "SpeechRecognition" in window || "webkitSpeechRecognition" in window, "misc"],
+   ["mediasession", "Media Session (media keys)", () => "mediaSession" in navigator, "misc"],
+   ["pip", "Picture-in-Picture", () => !!document.pictureInPictureEnabled || "documentPictureInPicture" in window, "misc"],
+   ["presentation", "Presentation API", () => "PresentationRequest" in window, "misc"],
+   ["displaymq", "Display media queries", () => "matchMedia" in window, "misc"],
+   ["posture", "Device Posture", () => "devicePosture" in navigator, "misc"],
+   ["vkeyboard", "Virtual Keyboard", () => "virtualKeyboard" in navigator, "misc"],
+   ["badge", "Badging", () => "setAppBadge" in navigator, "misc"],
+   ["facedetect", "Face / Text detection", () => "FaceDetector" in window || "TextDetector" in window, "misc"],
+   ["handwriting", "Handwriting Recognition", () => "queryHandwritingRecognizer" in navigator, "misc"],
+   ["sockets", "Direct Sockets (IWA only)", () => "TCPSocket" in window, "misc"],
 ];
 
 function supportState(key) {

@@ -19,6 +19,7 @@
    <script defer src="js/storage.js"></script>
    <script defer src="js/media.js"></script>
    <script defer src="js/system.js"></script>
+   <script defer src="js/more.js"></script>
 </head>
 <body>
 <header class="top">
@@ -46,6 +47,9 @@
    <a href="#sensors"><span class="dot" data-support="sensors,motion"></span>Sensors</a>
    <a href="#gamepad"><span class="dot" data-support="gamepad"></span>Gamepad</a>
    <a href="#clipboard"><span class="dot" data-support="clipboard"></span>Clipboard</a>
+   <a href="#input"><span class="dot" data-support="pointer,pointerlock"></span>Keyboard, mouse, pen</a>
+   <a href="#codecs"><span class="dot" data-support="webcodecs,mediacap"></span>Hardware codecs</a>
+   <a href="#webauthn"><span class="dot" data-support="webauthn"></span>Security keys (WebAuthn)</a>
    <a href="#misc">Other system APIs</a>
 </nav>
 
@@ -107,6 +111,16 @@
       <button id="bt-forget" class="danger">forget()</button>
       <span class="note" id="bt-status">no device</span>
    </div>
+   <div class="row">
+      <label><input type="checkbox" id="bt-auto" checked> auto-reconnect (and restore notifications)</label>
+      <label><input type="checkbox" id="bt-keepalive"> keep-alive read every</label>
+      <label><input class="num" id="bt-keepint" value="10"> s</label>
+      <label>settle delay after connect <input class="num" id="bt-settle" value="300"> ms</label>
+      <label><input type="checkbox" id="bt-lognotify" checked> log every notification</label>
+   </div>
+   <p class="note">GATT operations are run one at a time with a timeout: overlapping operations are a common cause of NetworkErrors and dropped links.
+      If a device still disconnects at random, the link is usually dropped by the peripheral (idle or supervision timeout, low battery, interference);
+      try the keep-alive, move closer, and on Windows pair the device in the OS settings first.</p>
    <div id="bt-tree"></div>
    <details>
       <summary>Scan all advertisements (<code>requestLEScan</code>, experimental flag)</summary>
@@ -603,6 +617,75 @@
    <div class="dropzone" id="cb-paste" tabindex="0">Click here and press Ctrl+V / ⌘V to inspect a paste event (no permission needed)</div>
    <div id="cb-items"></div>
    <div data-log="cb"></div>
+</section>
+
+<!-- ================= INPUT ================= -->
+<section class="api" id="input">
+   <h2>Keyboard, mouse, touch &amp; pen <code>PointerEvent · Pointer Lock · KeyboardEvent</code> <span class="badge" data-support="pointer,pointerlock"></span></h2>
+   <p class="desc">Draw with a mouse, finger or stylus to see pressure, tilt, twist and contact size (pen in red, touch in green, mouse in blue, the eraser end erases).
+      Lock the pointer to read raw mouse movement, and type in the key tester to check codes, locations and rollover.</p>
+   <div class="grid">
+      <div class="card" style="grid-column: span 2; min-width: 0">
+         <h4>Drawing pad <button class="small secondary" id="in-clear">Clear</button></h4>
+         <canvas id="in-pad" style="width:100%;height:320px;touch-action:none;border-radius:6px;display:block;cursor:crosshair"></canvas>
+         <p class="note mono" id="in-rate"></p>
+      </div>
+      <div class="card"><h4>Last pointer event</h4><div id="in-pointer" class="kv"></div></div>
+   </div>
+   <h3>Mouse polling rate &amp; raw movement</h3>
+   <div class="row">
+      <label><input type="checkbox" id="in-unadj" checked> unadjustedMovement (no OS acceleration)</label>
+      <button id="in-lock">Lock pointer on the pad</button>
+   </div>
+   <pre class="out" id="in-mouse">move the mouse quickly…</pre>
+   <h3>Keyboard</h3>
+   <div class="row">
+      <input class="grow" id="in-keys" placeholder="focus here and press keys (numpad, left/right modifiers, many keys at once)…">
+      <label><input type="checkbox" id="in-prevent"> preventDefault (block shortcuts)</label>
+      <button id="in-reset" class="secondary">Reset rollover</button>
+   </div>
+   <pre class="out" id="in-held"></pre>
+   <div data-log="in"></div>
+</section>
+
+<!-- ================= CODECS ================= -->
+<section class="api" id="codecs">
+   <h2>Hardware codecs <code>WebCodecs · navigator.mediaCapabilities</code> <span class="badge" data-support="webcodecs,mediacap"></span></h2>
+   <p class="desc">Find out which video and audio codecs your GPU / SoC can encode and decode in hardware, and how fast the encoder really is.</p>
+   <div class="row">
+      <label>resolution <select id="cd-res"><option>1280x720</option><option selected>1920x1080</option><option>2560x1440</option><option>3840x2160</option><option>7680x4320</option></select></label>
+      <button id="cd-probe">Probe WebCodecs support</button>
+      <button id="cd-mc" class="secondary">Media Capabilities (smooth / power-efficient)</button>
+   </div>
+   <table><thead><tr><th>codec</th><th>string</th><th>HW decode</th><th>HW encode</th><th>SW decode</th><th>SW encode</th></tr></thead><tbody id="cd-table"></tbody></table>
+   <h3>Encoder speed test</h3>
+   <div class="row">
+      <label>codec <select id="cd-codec"><option value="avc1.640028">H.264 high</option><option value="hvc1.1.6.L93.B0">HEVC</option><option value="vp8">VP8</option><option value="vp09.00.10.08">VP9</option><option value="av01.0.08M.08">AV1</option></select></label>
+      <label>acceleration <select id="cd-hw"><option>prefer-hardware</option><option>prefer-software</option><option>no-preference</option></select></label>
+      <button id="cd-bench">Encode 180 frames</button>
+   </div>
+   <div data-log="cd"></div>
+</section>
+
+<!-- ================= WEBAUTHN ================= -->
+<section class="api" id="webauthn">
+   <h2>Security keys &amp; biometrics <code>WebAuthn · navigator.credentials</code> <span class="badge" data-support="webauthn"></span></h2>
+   <p class="desc">Test a USB / NFC / Bluetooth security key, a phone (QR code) or the built-in authenticator (Windows Hello, Touch ID, Android fingerprint).
+      Nothing is sent to a server: the page only shows what the authenticator answers. A created credential stays on the authenticator under this site's name until you delete it there.</p>
+   <div class="row">
+      <button id="wa-caps" class="secondary">Check capabilities</button>
+      <label>authenticator <select id="wa-attach"><option value="">any</option><option value="cross-platform">security key / phone</option><option value="platform">this device</option></select></label>
+      <label>resident key <select id="wa-rk"><option>discouraged</option><option>preferred</option><option>required</option></select></label>
+      <label>user verification <select id="wa-uv"><option>preferred</option><option>required</option><option>discouraged</option></select></label>
+   </div>
+   <div class="row">
+      <button id="wa-create">Create test credential</button>
+      <label><input type="checkbox" id="wa-discover"> any discoverable credential</label>
+      <button id="wa-get">Authenticate (get assertion)</button>
+      <button id="wa-forget" class="secondary">Clear local list</button>
+   </div>
+   <pre class="out" id="wa-saved"></pre>
+   <div data-log="wa"></div>
 </section>
 
 <!-- ================= MISC ================= -->
