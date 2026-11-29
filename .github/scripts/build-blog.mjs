@@ -36,8 +36,10 @@
 //                blog repo keeps its own tag for its other deployments (Vercel).
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import * as cheerio from "cheerio";
 import showdown from "showdown";
+import katex from "katex";
 
 function usage(msg) {
   if (msg) console.error(`error: ${msg}`);
@@ -194,7 +196,7 @@ function searchSnippet(description, bodyHtml, max = 160) {
 //    only used after DOMContentLoaded (carousels), which deferred scripts precede
 //  - images after the first few load lazily
 function finishPage($, { eagerImages = 2 } = {}) {
-  $("nav, footer, .followit--follow-form-container, #cusdis_thread").attr("data-nosnippet", "");
+  $("nav, footer, .followit--follow-form-container, #comments").attr("data-nosnippet", "");
   $('script[src*="materialize"]').attr("defer", "");
   $("body img").each((i, el) => {
     if (i >= eagerImages && !$(el).attr("loading")) $(el).attr("loading", "lazy");
@@ -263,6 +265,19 @@ const projects = projectNames.map((name) => {
 });
 
 const markdown = new showdown.Converter();
+
+// LaTeX math and Mermaid diagrams: the blog's rich-content.js does the markdown
+// side for both deployments. Here the formulas are rendered with KaTeX right
+// away (no JS needed for them, only the stylesheet); Mermaid diagrams are still
+// drawn in the browser by rich-content.js.
+const rich = fs.existsSync(path.join(srcDir, "rich-content.js"))
+  ? createRequire(import.meta.url)(path.join(srcDir, "rich-content.js"))
+  : null;
+if (rich && rich.KATEX_VERSION !== katex.version) {
+  console.warn(`warning: rich-content.js loads KaTeX ${rich.KATEX_VERSION} CSS, the build renders with ${katex.version}`);
+}
+const renderMath = (tex, displayMode) => katex.renderToString(tex, { ...rich.KATEX_OPTIONS, displayMode });
+const articleHtml = (md) => rich ? rich.markdownToHtml(markdown, md, { renderMath }) : markdown.makeHtml(md);
 let pageCount = 0;
 const warnings = [];
 const sitemap = []; // { path, lastmod }
@@ -370,34 +385,16 @@ for (const { name, meta, articles } of projects) {
    <p>Release date: ${displayDate(article.publish_date)}</p></div>
    <hr class="article-top-hr1">
    `);
-    const bodyHtml = markdown.makeHtml(fs.readFileSync(mdFile, "utf8"));
+    const bodyHtml = articleHtml(fs.readFileSync(mdFile, "utf8"));
     $a("#article-markdown").html(bodyHtml);
-
-    // Comments: the template holds ${articleName} / ${title} placeholders that an
-    // inline script filled in after fetching articles.json. Fill them now and keep
-    // only the part of that script that loads cusdis.
-    const thread = $a("#cusdis_thread");
-    for (const attr of ["data-page-id", "data-page-url", "data-page-title"]) {
-      const value = thread.attr(attr);
-      if (value !== undefined) {
-        thread.attr(attr, value
-          .replaceAll("${articleName}", articleName)
-          .replaceAll("${projectName}", name)
-          .replaceAll("${title}", article.title));
-      }
+    if (rich && rich.hasMath(bodyHtml)) {
+      $a("head").append(`<link rel="stylesheet" href="${rich.KATEX_CSS}">\n`);
     }
-    $a("script:not([src])").each((_, el) => {
-      if ($a(el).text().includes("cusdis_thread")) {
-        $a(el).text(`
-      (() => {
-         let cusdis_script = document.createElement("script");
-         cusdis_script.src = "https://cusdis.com/js/cusdis.es.js";
-         cusdis_script.addEventListener("load", () => window.CUSDIS.setTheme('dark'));
-         document.head.appendChild(cusdis_script);
-      })();
-   `);
-      }
-    });
+    // rich-content.js is only needed in the browser to draw Mermaid diagrams
+    if (!rich || !rich.hasMermaid(bodyHtml)) dropClientRenderer($a, "rich-content.js");
+
+    // Comments (giscus): the template's inline script reads the project and article
+    // names from the URL, so it works unchanged on the pre-rendered pages.
 
     dropClientRenderer($a, "article.js", "showdown.min.js");
     // article.js initialised the image carousels once the markdown was in place

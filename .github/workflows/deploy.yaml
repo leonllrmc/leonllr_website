@@ -50,8 +50,8 @@ jobs:
             sed 's/"/\\"/g; s/.*/rm "&"/' media.txt > rm.lftp
             lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST" -e "set ftp:ssl-allow no; source rm.lftp; quit"
           fi
-          echo "Space used now (KB):"
-          ftp "du -sk /" || true
+#          echo "Space used now (KB):"
+#          ftp "du -sk /" || true
 
       # v4.0.0 targeted node12 (no longer run by GitHub) and left the server
       # without style.css while reporting success: v4.3.5 runs on node20.

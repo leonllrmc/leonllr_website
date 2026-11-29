@@ -5,6 +5,7 @@
   "description": "Build tooling for the deployment workflows (not deployed)",
   "dependencies": {
     "cheerio": "1.2.0",
+    "katex": "0.16.47",
     "showdown": "2.1.0"
   }
 }
