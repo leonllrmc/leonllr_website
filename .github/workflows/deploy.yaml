@@ -32,6 +32,27 @@ jobs:
           name: site
           path: dist
 
+      # Blog media is served by Vercel and never part of the build, but older
+      # deploys left copies on the server, filling its 10 MB quota. Delete any
+      # media file under /blog before uploading.
+      - name: Remove blog media left on the server
+        env:
+          FTP_HOST: h2park-8d750cc5.infomaniak.ch
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          sudo apt-get install -y -qq lftp > /dev/null
+          ftp() { lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST" -e "set ftp:ssl-allow no; $1; quit"; }
+          ftp "find /blog" > server-files.txt 2> /dev/null || true
+          grep -iE '\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|tiff?|heic|mp4|webm|mov|m4v|ogv|mp3|ogg|wav|flac|m4a|pdf|zip|7z|rar|tar|gz|tgz|bz2|xz)$' server-files.txt > media.txt || true
+          echo "$(wc -l < media.txt) media files left under /blog on the server"
+          if [ -s media.txt ]; then
+            sed 's/"/\\"/g; s/.*/rm "&"/' media.txt > rm.lftp
+            lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST" -e "set ftp:ssl-allow no; source rm.lftp; quit"
+          fi
+          echo "Space used now (KB):"
+          ftp "du -sk /" || true
+
       # v4.0.0 targeted node12 (no longer run by GitHub) and left the server
       # without style.css while reporting success: v4.3.5 runs on node20.
       - name: Deploy dist dir

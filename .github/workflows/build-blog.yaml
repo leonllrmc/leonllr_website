@@ -57,6 +57,13 @@ jobs:
       - name: Build static site
         run: node .github/scripts/build-blog.mjs blog "dist$SITE_PREFIX" --base "$SITE_PREFIX" --site-url "$SITE_URL" --analytics-tag "$BLOG_ANALYTICS_TAG"
 
+      # The host (Infomaniak) only has 10 MB: none of the blog's media (images,
+      # videos, downloads, ~190 MB) is deployed. Every link to one, in any
+      # folder and any form, is pointed at the Vercel copy ($IMAGE_HOST), then
+      # the files are removed from the build. New blog images need no change.
+      - name: Serve all blog media from Vercel
+        run: node .github/scripts/offload-media.mjs "dist$SITE_PREFIX" --prefix "$SITE_PREFIX" --host "$IMAGE_HOST" --site-url "$SITE_URL"
+
       # Everything else in this repo (main page, contact, images...) goes to the
       # site root, plus the root sitemap index (main pages + blog) and robots.txt.
       - name: Add main site
@@ -68,12 +75,6 @@ jobs:
       # outdated stylesheet or script after a deploy (see .htaccess)
       - name: Version css/js links
         run: node .github/scripts/version-assets.mjs dist
-
-      # The host (Infomaniak) only has 10 MB. The blog images (~190 MB) and
-      # downloads (files/, e.g. a 900 KB zip) are served by Vercel ($IMAGE_HOST,
-      # links rewritten above), so they are not part of the site at all.
-      - name: Drop files served by Vercel
-        run: rm -rf dist$SITE_PREFIX/projects/*/img dist$SITE_PREFIX/projects/*/files
 
       - name: Check site size (host limit 10 MB)
         env:
