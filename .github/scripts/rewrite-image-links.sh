@@ -17,11 +17,13 @@ SITE_PREFIX="${3:-/$(basename "$BLOG_DIR")}"
 SITE_PREFIX="/${SITE_PREFIX#/}"; SITE_PREFIX="${SITE_PREFIX%/}"
 export BASE_URL SITE_PREFIX
 
-# 1) Markdown articles: ![alt](/projects/<name>/img/x.png), <img src="...">, <video src="...">
+# 1) Markdown articles: ![alt](/projects/<name>/img/x.png), <img src="...">, <video src="...">,
+#    and downloads in files/ ([zip](/projects/<name>/files/x.zip)): both folders
+#    are served by Vercel (the host of the main site only has 10 MB).
 #    The leading quote/paren requirement makes this idempotent (already-absolute URLs are skipped).
 find "$BLOG_DIR/projects" -type f -name '*.md' -print0 |
   xargs -0 -r perl -pi -e \
-    's{(["\x27(])/projects/([^/"\x27)\s]+)/img/}{$1$ENV{BASE_URL}/projects/$2/img/}g'
+    's{(["\x27(])/projects/([^/"\x27)\s]+)/(img|files)/}{$1$ENV{BASE_URL}/projects/$2/$3/}g'
 
 # 2) JSON metadata: "thumbnail" / "top_background": "/img/x.png"
 #    The blog JS prefixes /projects/<name> unless the value starts with "http",

@@ -69,11 +69,11 @@ jobs:
       - name: Version css/js links
         run: node .github/scripts/version-assets.mjs dist
 
-      # The host (Infomaniak) only has 10 MB. The blog images (~190 MB) are
-      # served by Vercel ($IMAGE_HOST, links rewritten above), so they are not
-      # part of the site at all: nothing to exclude at upload time.
+      # The host (Infomaniak) only has 10 MB. The blog images (~190 MB) and
+      # downloads (files/, e.g. a 900 KB zip) are served by Vercel ($IMAGE_HOST,
+      # links rewritten above), so they are not part of the site at all.
       - name: Drop files served by Vercel
-        run: rm -rf dist$SITE_PREFIX/projects/*/img
+        run: rm -rf dist$SITE_PREFIX/projects/*/img dist$SITE_PREFIX/projects/*/files
 
       - name: Check site size (host limit 10 MB)
         env:
