@@ -30,8 +30,9 @@
 //   --site-url   public origin of the site, used for the absolute URLs social
 //                media needs (og:url, canonical, local preview images). Without
 //                it those tags are left out and only absolute images are used.
-//   --analytics-tag  Google tag (G-...) or Tag Manager container (GTM-...) to use
-//                in this deployment: replaces TAG_ID in analytics.js, so the
+//   --analytics-tag  Google tag (G-...) and/or Tag Manager container (GTM-...),
+//                comma-separated, to use in this deployment: replaces TAG_ID
+//                in analytics.js, so the
 //                blog repo keeps its own tag for its other deployments (Vercel).
 import fs from "node:fs";
 import path from "node:path";
@@ -59,8 +60,10 @@ let base = options.base.replace(/^\/*/, "/").replace(/\/+$/, "");
 if (base === "/") base = "";
 const siteUrl = options["site-url"].replace(/\/+$/, "");
 if (siteUrl && !/^https?:\/\/[^/]+$/i.test(siteUrl)) usage("--site-url must be an origin like https://example.com");
-const analyticsTag = options["analytics-tag"].trim();
-if (analyticsTag && !/^(G|GT|GTM|AW|DC)-[A-Z0-9]+$/.test(analyticsTag)) usage(`--analytics-tag ${analyticsTag} is not a Google tag ID`);
+const analyticsTag = options["analytics-tag"].split(",").map((id) => id.trim()).filter(Boolean).join(",");
+for (const id of analyticsTag ? analyticsTag.split(",") : []) {
+  if (!/^(G|GT|GTM|AW|DC)-[A-Z0-9]+$/.test(id)) usage(`--analytics-tag: ${id} is not a Google tag ID`);
+}
 
 {
   const rel = path.relative(srcDir, outDir);

@@ -35,13 +35,22 @@
       gtag("consent", "update", { analytics_storage: "granted" });
       if (loaded) return;
       loaded = true;
-      const isContainer = TAG_ID.startsWith("GTM-");
+      // TAG_ID may list several IDs ("G-...,GTM-..."): every Google tag is
+      // configured through one gtag.js, every Tag Manager container loads its
+      // gtm.js; they all share dataLayer and the consent state above.
+      const ids = TAG_ID.split(",").map((id) => id.trim()).filter(Boolean);
+      const googleTags = ids.filter((id) => !id.startsWith("GTM-"));
+      const containers = ids.filter((id) => id.startsWith("GTM-"));
+      const loadScript = (src) => {
+         const script = document.createElement("script");
+         script.async = true;
+         script.src = src;
+         document.head.appendChild(script);
+      };
       gtag("js", new Date());
-      if (!isContainer) gtag("config", TAG_ID); // a container configures its own tags
-      const script = document.createElement("script");
-      script.async = true;
-      script.src = "https://www.googletagmanager.com/" + (isContainer ? "gtm.js" : "gtag/js") + "?id=" + TAG_ID;
-      document.head.appendChild(script);
+      googleTags.forEach((id) => gtag("config", id)); // containers configure their own tags
+      if (googleTags.length) loadScript("https://www.googletagmanager.com/gtag/js?id=" + googleTags[0]);
+      containers.forEach((id) => loadScript("https://www.googletagmanager.com/gtm.js?id=" + id));
    }
 
    // Consent withdrawn: stop tracking and remove the Google Analytics cookies
