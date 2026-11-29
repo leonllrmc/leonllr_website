@@ -23,7 +23,7 @@ env:
   IMAGE_HOST: https://llrblog.vercel.app # blog images stay on Vercel
   # Google tag of leonllr.ch/blog (G-... or GTM-...), replaces the one in the
   # blog repo (kept for the Vercel copy). Empty: keep the blog repo's tag.
-  BLOG_ANALYTICS_TAG: ""
+  BLOG_ANALYTICS_TAG: G-2VRGZGY7MC # GA4 stream "leonllr.ch llrblog"
 
 jobs:
   build:
