@@ -32,16 +32,44 @@ jobs:
           name: site
           path: dist
 
+      # v4.0.0 targeted node12 (no longer run by GitHub) and left the server
+      # without style.css while reporting success: v4.3.5 runs on node20.
       - name: Deploy dist dir
-        uses: SamKirkland/FTP-Deploy-Action@4.0.0
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: h2park-8d750cc5.infomaniak.ch
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           server-dir: /
           local-dir: ./dist/
+          # wipe the server and upload everything, never trust a partial sync
           dangerous-clean-slate: true
           # Images are served by Vercel now, so don't upload them.
-          # This action version (4.0.0) only understands the [a, b, c] list format,
-          # and setting `exclude` replaces the defaults, hence the first three patterns.
-          exclude: "[**/.git*, **/.git*/**, **/node_modules/**, blog/projects/*/img/**]"
+          # Setting `exclude` replaces the defaults, hence the first three patterns.
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            blog/projects/*/img/**
+
+      # A deploy that "succeeds" but leaves files out must fail: request every
+      # page and every css/js file of the build from the live site.
+      - name: Check the live site
+        env:
+          SITE_URL: https://leonllr.ch
+        run: |
+          cd dist
+          missing=0
+          checked=0
+          while IFS= read -r file; do
+            url="$SITE_URL/${file#./}"
+            url="${url%index.html}"
+            code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 5 "$url")
+            checked=$((checked + 1))
+            if [ "$code" != 200 ]; then
+              echo "::error::$url -> HTTP $code"
+              missing=$((missing + 1))
+            fi
+          done < <(find . -type f \( -name '*.html' -o -name '*.css' -o -name '*.js' \) ! -path './blog/projects/*/img/*' | sort)
+          echo "$checked files checked, $missing missing"
+          [ "$missing" = 0 ]
