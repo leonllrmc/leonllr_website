@@ -69,6 +69,25 @@ jobs:
       - name: Version css/js links
         run: node .github/scripts/version-assets.mjs dist
 
+      # The host (Infomaniak) only has 10 MB. The blog images (~190 MB) are
+      # served by Vercel ($IMAGE_HOST, links rewritten above), so they are not
+      # part of the site at all: nothing to exclude at upload time.
+      - name: Drop files served by Vercel
+        run: rm -rf dist$SITE_PREFIX/projects/*/img
+
+      - name: Check site size (host limit 10 MB)
+        env:
+          MAX_KB: 9216 # 9 MB, keeps a margin under the 10 MB quota
+        run: |
+          total_kb=$(du -sk dist | cut -f1)
+          echo "Site size: ${total_kb} KB / ${MAX_KB} KB"
+          echo "Biggest files:"
+          find dist -type f -printf '%s\t%p\n' | sort -rn | head -10 | awk -F'\t' '{printf "  %8.1f KB  %s\n", $1/1024, $2}'
+          if [ "$total_kb" -gt "$MAX_KB" ]; then
+            echo "::error::Site is ${total_kb} KB, over the ${MAX_KB} KB budget (host limit 10 MB). Serve big files from Vercel like the blog images."
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: site
