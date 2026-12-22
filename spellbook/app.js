@@ -74,6 +74,7 @@ function render() {
     items.push(row(s));
   });
   $('#list').replaceChildren(...items);
+  $('#print-book').hidden = !(book && favs.size);
   $('#tab-book').textContent = `My spellbook (${favs.size})`;
   const active = Object.values(state).reduce((n, g) => n + Object.keys(g).length, 0);
   count = active; label();
@@ -110,7 +111,8 @@ function show(s) {
    ['Duration', (s.conc ? 'Concentration, ' : '') + s.duration], ['Saving throw', s.save, 'save'], ['Damage', s.damage.join(', '), 'dice'],
    ['Classes', s.classes.join(', ')], ['Source', s.source]]
     .forEach(([k, v, cls]) => v && dl.append(el('dt', k), el('dd', v, cls)));
-  d.replaceChildren(el('h2', s.name), el('div', levelName(s) + (s.ritual ? ' (ritual)' : ''), 'meta'), add, close, dl,
+  const card = el('button', 'Print'); card.onclick = () => { d.close(); openPrinter([s]); };
+  d.replaceChildren(el('h2', s.name), el('div', levelName(s) + (s.ritual ? ' (ritual)' : ''), 'meta'), add, card, close, dl,
     ...s.desc.map(t => rich('p', t)), ...s.higher.map(t => rich('p', 'At higher levels: ' + t)));
   if (s.stub) {
     const note = el('textarea'); note.rows = 8; note.placeholder = 'Type or paste your notes from your book';
