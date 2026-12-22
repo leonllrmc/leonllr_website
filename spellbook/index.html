@@ -18,10 +18,11 @@
     <button id="tab-all" aria-pressed="true">All spells</button>
     <button id="tab-book" aria-pressed="false">My spellbook</button>
   </nav>
+  <p id="net" role="status" hidden><span id="net-text"></span> <button id="reload" hidden>Reload</button></p>
 </header>
 <main>
   <aside id="panel">
-    <div class="head"><b>Filters <small>v10</small></b><button id="close">✕ Close</button></div>
+    <div class="head"><b>Filters <small>v11</small></b><button id="close">✕ Close</button></div>
     <div class="row">
       <select id="sort" aria-label="Sort">
         <option value="level">Sort by level</option><option value="name">Sort by name</option><option value="school">Sort by school</option>
@@ -31,9 +32,12 @@
     <label><input type="checkbox" id="deep"> Search descriptions too</label>
     <p class="hint">Tap once to require, twice to exclude, a third time to clear.</p>
     <div id="filters"></div>
-    <p><label>Import my own spells (JSON) <input type="file" id="file" accept=".json"></label></p>
+    <p><label>Import my own spells or a backup (JSON) <input type="file" id="file" accept=".json"></label></p>
+    <button id="backup">Save a backup</button>
     <button id="unimport">Remove imported spells</button>
     <p class="hint" id="status" aria-live="polite"></p>
+    <p class="hint" id="offline"></p>
+    <button id="install" hidden>Install the app</button>
     <button id="done">Show spells</button>
   </aside>
   <section>
@@ -50,6 +54,11 @@
 <label>Font <select id="p-font"><option value="small" selected>Small</option><option value="medium">Narrow, tall</option><option value="large">Large</option></select></label>
 <label>Serial speed <select id="p-baud"><option value="9600" selected>9600</option><option value="19200">19200</option><option value="38400">38400</option><option value="115200">115200</option></select></label>
 <label>Darkness <select id="p-heat"><option value="default" selected>Printer default</option><option value="dark">Darker (needs 9 V, 3 A)</option></select></label>
+<label>Distances, dice, saves, durations <select id="p-mark"><option value="none" selected>Plain</option><option value="b">Bold</option><option value="u">Underlined</option><option value="inv">White on black</option></select></label>
+<label>Order <select id="p-order"><option value="level" selected>By level</option><option value="name">By name</option><option value="school">By school</option></select></label>
+<label>Between spells <select id="p-divider"><option value="line" selected>Dashed line</option><option value="blank">Empty line</option><option value="none">Nothing (shortest)</option></select></label>
+<label>Spell slot boxes <select id="p-slots"><option value="yes" selected>Show</option><option value="no">Hide</option></select></label>
+<label>Materials <select id="p-materials"><option value="costly" selected>Costly or consumed only</option><option value="all">All</option><option value="none">None</option></select></label>
 </div>
 <p class="meta" id="p-info"></p>
 <div id="p-preview"></div>
@@ -58,7 +67,7 @@
 <div class="send"><button id="p-serial" class="primary">Print over Web Serial</button><button id="p-usb">Print by USB</button><button id="p-system">System print</button><button id="p-file">Save .bin</button><button id="p-close">Close</button></div>
 </dialog>
 <div id="ticket"></div>
-<footer>SRD 5.1 by Wizards of the Coast (CC BY 4.0) and third-party open content. See <a href="LICENSES.txt">licenses</a>.</footer>
+<footer>SRD 5.1 and 5.2 by Wizards of the Coast (CC BY 4.0) and third-party open content. See <a href="LICENSES.txt">licenses</a>.</footer>
 <script src="app.js"></script>
 <script src="print.js"></script>
 </html>

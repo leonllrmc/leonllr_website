@@ -9,7 +9,7 @@ const FILTERS = [
   ['school','School', s => [s.school]],
   ['time','Casting time', s => [s.time.split(',')[0]]],
   ['tags','Concentration, ritual, effect', s => [...yes(s.conc,'Concentration'), ...yes(s.ritual,'Ritual'), ...yes(s.heal,'Healing'), ...yes(s.damage.length,'Deals damage'), ...yes(s.higher.length,'Scales with slot')]],
-  ['comp','Components', s => [...s.comp, ...yes(/\d\s*gp/i.test(s.material),'Costly material'), ...yes(/consume/i.test(s.material),'Consumed material')]],
+  ['comp','Components', s => [...s.comp, ...yes(/\d\+?\s*gp/i.test(s.material),'Costly material'), ...yes(/consume/i.test(s.material),'Consumed material')]],
   ['damage','Damage type', s => s.damage],
   ['save','Saving throw', s => s.save ? [s.save] : []],
   ['attack','Spell attack', s => s.attack ? [s.attack] : []],
@@ -24,9 +24,15 @@ try { state = JSON.parse(localStorage.filters || '{}'); } catch {}
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
 const levelName = s => s.level ? `Level ${s.level} ${s.school.toLowerCase()}` : `${s.school} cantrip`;
 
+// search ignores accents, apostrophes, hyphens and word order
+const fold = t => t.normalize('NFKD').replace(/[\u0300-\u036f'’‘]/g, '').replace(/[-‐‑–—\s]+/g, ' ').toLowerCase().trim();
+let words = [];
+
 function matches(s) {
-  const q = $('#q').value.trim().toLowerCase();
-  if (q && !(s.name + ($('#deep').checked ? ' ' + s.desc.join(' ') : '')).toLowerCase().includes(q)) return false;
+  if (words.length) {
+    const text = $('#deep').checked ? s.full ??= fold([s.name, ...s.desc, ...s.higher].join(' ')) : s.key;
+    if (!words.every(w => text.includes(w))) return false;
+  }
   return FILTERS.every(([key, , get]) => {
     const have = get(s), picks = Object.entries(state[key] || {});
     if (picks.some(([v, m]) => m < 0 && have.includes(v))) return false;
@@ -42,15 +48,55 @@ const rank = n => n ? n + (['st','nd','rd'][n - 1] || 'th') + ' level' : 'Cantri
 function toggleBook(s) {
   favs.has(s.id) ? favs.delete(s.id) : favs.add(s.id);
   try { localStorage.favs = JSON.stringify([...favs]); } catch {}
-  render();
+  if (view === 'book') return render();
+  rows.get(s.id)?.paint(); bookLabel(); // the full list does not change, so keep focus and scroll
 }
+const bookLabel = () => $('#tab-book').textContent = `My spellbook (${spells.filter(s => favs.has(s.id)).length})`;
 
 const MARK = /(\b(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s+sav(?:ing throws?|es?))|(\b\d+d\d+(?:\s*\+\s*\d+)?(?:\s+(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\s+damage)?)|(\b\d[\d,]*[- ](?:foot|feet|miles?)\b(?:[- ](?:radius|cone|cube|line|sphere|cylinder))?)/gi;
 const hi = text => text.split(MARK).map((part, i) => part && i % 4 ? el('span', part, ['', 'save', 'dice', 'dist'][i % 4]) : part || '');
-const rich = (tag, text, cls) => { const e = el(tag, '', cls); e.append(...hi(text)); return e; };
 
+// Descriptions use a little markdown: tables, lists, headings, bold and italic.
+function inline(text) {
+  const out = []; let last = 0;
+  for (const m of text.matchAll(/(\*{1,3}|\b_{1,2})([^\s*_](?:[^*_]*[^\s*_])?)\1/g)) {
+    const e = el(m[1].length > 1 ? 'b' : 'i'); e.append(...hi(m[2]));
+    out.push(...hi(text.slice(last, m.index)), e); last = m.index + m[0].length;
+  }
+  return [...out, ...hi(text.slice(last))];
+}
+function blocks(paragraphs) {
+  const out = []; let open = null, kind = '';
+  const start = (tag, k) => { if (kind !== k) { out.push(open = el(tag)); kind = k; } return open; };
+  for (const text of paragraphs) {
+    if (kind === 'p') kind = '';
+    for (const line of text.split('\n').map(l => l.trim())) {
+      if (!line) { if (kind === 'p') kind = ''; continue; }
+      if (line[0] === '|') {
+        const table = start('table', 'table');
+        if (/^[|\s:-]*---?[|\s:-]*$/.test(line) && !/[^|\s:-]/.test(line) && table.rows.length === 1) continue; // |---|---|
+        const tr = table.insertRow(), tag = table.rows.length === 1 ? 'th' : 'td';
+        tr.append(...line.replace(/^\||\|$/g, '').split('|').map(c => { const e = el(tag); e.append(...inline(c.trim())); return e; }));
+      } else if (/^[-*•]\s+/.test(line)) {
+        const li = el('li'); li.append(...inline(line.replace(/^[-*•]\s+/, ''))); start('ul', 'ul').append(li);
+      } else if (/^#+\s/.test(line)) {
+        kind = ''; const h = el('h3'); h.append(...inline(line.replace(/^#+\s+/, ''))); out.push(h);
+      } else {
+        const fresh = kind !== 'p', p = start('p', 'p'); p.append(...(fresh ? [] : ['\n']), ...inline(line));
+      }
+    }
+  }
+  return out;
+}
+
+const rows = new Map(); // spell id -> list item, built once
 function row(s) {
-  const li = el('li'); li.style.setProperty('--c', COLORS[s.school]);
+  let li = rows.get(s.id);
+  if (!li) rows.set(s.id, li = makeRow(s));
+  li.paint(); return li;
+}
+function makeRow(s) {
+  const li = el('li', '', 'spell'); li.style.setProperty('--c', COLORS[s.school] || 'var(--mute)');
   const open = el('button', '', 'open'), main = el('span'), meta = el('span', '', 'meta');
   meta.append([s.school, ...yes(s.conc,'Concentration'), ...yes(s.ritual,'Ritual'), s.source].join(', '));
   if (s.save) meta.append(' ', el('b', s.save + ' save', 'save'));
@@ -58,11 +104,19 @@ function row(s) {
   main.append(el('span', s.name, 'name'), meta, small);
   open.append(main, el('span', s.time.split(',')[0], 'col'), el('span', s.range, 'col dist'));
   open.onclick = () => show(s);
-  li.append(open); return li;
+  const add = el('button', '', 'add');
+  li.paint = () => {
+    const on = favs.has(s.id);
+    add.textContent = on ? '✓' : '+'; add.classList.toggle('on', on);
+    add.ariaLabel = add.title = on ? `Remove ${s.name} from spellbook` : `Add ${s.name} to spellbook`;
+  };
+  add.onclick = () => toggleBook(s);
+  li.append(open, add); return li;
 }
 
 function render() {
   const sort = $('#sort').value, book = view === 'book';
+  words = fold($('#q').value).split(' ').filter(Boolean);
   const pool = book ? spells.filter(s => favs.has(s.id)) : spells;
   const found = pool.filter(matches).sort((a, b) =>
     (book || sort === 'level' ? a.level - b.level : sort === 'school' ? a.school.localeCompare(b.school) : 0) || a.name.localeCompare(b.name));
@@ -74,8 +128,8 @@ function render() {
     items.push(row(s));
   });
   $('#list').replaceChildren(...items);
-  $('#print-book').hidden = !(book && favs.size);
-  $('#tab-book').textContent = `My spellbook (${favs.size})`;
+  $('#print-book').hidden = !(book && pool.length);
+  bookLabel();
   const active = Object.values(state).reduce((n, g) => n + Object.keys(g).length, 0);
   count = active; label();
   $('#done').textContent = `Show ${found.length} spells`;
@@ -101,8 +155,11 @@ function buildFilters() {
   }));
 }
 
-function show(s) {
+// The open spell is in the address (#fireball), so it can be linked and the back button closes it.
+const home = () => location.pathname + location.search;
+function show(s, fromAddress) {
   const d = $('#detail'); d.style.setProperty('--c', COLORS[s.school]);
+  if (!fromAddress) history[d.open ? 'replaceState' : 'pushState']({...(d.open && history.state), spell: !d.open || !!history.state?.spell}, '', '#' + encodeURIComponent(s.id));
   const add = el('button', '', 'primary'), text = () => add.textContent = favs.has(s.id) ? 'Remove from spellbook' : 'Add to spellbook';
   add.onclick = () => { toggleBook(s); text(); }; text();
   const close = el('button', 'Close'); close.onclick = () => d.close();
@@ -111,9 +168,15 @@ function show(s) {
    ['Duration', (s.conc ? 'Concentration, ' : '') + s.duration], ['Saving throw', s.save, 'save'], ['Damage', s.damage.join(', '), 'dice'],
    ['Classes', s.classes.join(', ')], ['Source', s.source]]
     .forEach(([k, v, cls]) => v && dl.append(el('dt', k), el('dd', v, cls)));
+  const share = el('button', 'Copy link'); share.hidden = s.id.startsWith('my-'); // imported spells only exist on this device
+  share.onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href); share.textContent = 'Link copied'; } catch { share.textContent = 'Copy failed'; }
+  };
+  const twins = spells.filter(o => o !== s && !o.stub && fold(o.name) === fold(s.name)), other = el('p', twins.length ? 'Other versions: ' : '', 'twins');
+  other.append(...twins.map(o => { const b = el('button', o.source); b.onclick = () => show(o); return b; }));
   const card = el('button', 'Print'); card.onclick = () => { d.close(); openPrinter([s]); };
-  d.replaceChildren(el('h2', s.name), el('div', levelName(s) + (s.ritual ? ' (ritual)' : ''), 'meta'), add, card, close, dl,
-    ...s.desc.map(t => rich('p', t)), ...s.higher.map(t => rich('p', 'At higher levels: ' + t)));
+  d.replaceChildren(el('h2', s.name), el('div', levelName(s) + (s.ritual ? ' (ritual)' : ''), 'meta'), add, card, share, close, dl,
+    ...blocks(s.desc), ...blocks(s.higher.map((t, i) => i ? t : '**At higher levels:** ' + t)), ...(twins.length ? [other] : []));
   if (s.stub) {
     const note = el('textarea'); note.rows = 8; note.placeholder = 'Type or paste your notes from your book';
     const shown = el('p'), paint = () => shown.replaceChildren(...hi(note.value));
@@ -121,7 +184,20 @@ function show(s) {
     note.oninput = () => { try { localStorage['note:' + s.id] = note.value; } catch {} paint(); };
     paint(); d.append(shown, note);
   }
-  d.showModal(); d.scrollTop = 0;
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+}
+$('#detail').onclose = () => {
+  if (history.state?.spell) history.back(); else if (location.hash) history.replaceState(null, '', home());
+};
+$('#detail').onclick = e => { if (e.target === e.currentTarget) { // tap outside the card
+  const r = e.target.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close();
+} };
+function openAddress() {
+  let id = ''; try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
+  const s = id && spells.find(s => s.id === id);
+  if (s) show(s, true); else if ($('#detail').open) $('#detail').close();
 }
 
 $('#q').oninput = $('#sort').onchange = $('#deep').onchange = render;
@@ -139,7 +215,7 @@ const drawer = open => { // filters replace the list, so the page itself scrolls
 const shut = () => history.state?.filters ? history.back() : drawer(false);
 $('#toggle').onclick = () => { if (isOpen()) return shut(); history.pushState({filters: true}, ''); drawer(true); };
 $('#done').onclick = $('#close').onclick = shut;
-addEventListener('popstate', () => drawer(false)); // phone back button closes filters
+addEventListener('popstate', () => { drawer(!!history.state?.filters); openAddress(); }); // phone back button closes filters and spells
 addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) shut(); });
 for (const v of ['all','book']) $('#tab-' + v).onclick = () => {
   view = v;
@@ -152,8 +228,8 @@ let base = [];
 const list = v => [].concat(v || []).map(String);
 function clean(s) {
   if (!s.name || !Number.isInteger(s.level) || !s.school) throw new Error('Each spell needs name, level (number) and school.');
-  const source = String(s.source || 'Imported');
-  return {id: `my-${source}-${s.name}`, name: String(s.name), level: s.level, school: String(s.school), source,
+  const source = String(s.source || 'Imported'), school = String(s.school);
+  return {id: `my-${source}-${s.name}`, name: String(s.name), level: s.level, school: school[0].toUpperCase() + school.slice(1).toLowerCase(), source,
     time: String(s.time || '1 action'), range: String(s.range || 'Self'), duration: String(s.duration || 'Instantaneous'),
     classes: list(s.classes), comp: list(s.comp), material: String(s.material || ''), conc: !!s.conc, ritual: !!s.ritual, heal: !!s.heal,
     damage: list(s.damage), save: s.save || null, attack: s.attack || null, area: s.area || null, desc: list(s.desc), higher: list(s.higher)};
@@ -162,18 +238,67 @@ function load() {
   let mine = [];
   try { mine = JSON.parse(localStorage.custom || '[]').map(clean); } catch {}
   const names = new Set(mine.map(s => s.name.toLowerCase()));
-  spells = base.filter(s => !(s.stub && names.has(s.name.toLowerCase()))).concat(mine); buildFilters(); render();
+  spells = base.filter(s => !(s.stub && names.has(s.name.toLowerCase()))).concat(mine);
+  for (const s of spells) s.key = fold(s.name);
+  rows.clear(); buildFilters(); render();
 }
+const rowsOf = v => Array.isArray(v) ? v : [];
+$('#backup').onclick = () => {
+  let custom = [], notes = {};
+  try {
+    custom = JSON.parse(localStorage.custom || '[]');
+    for (const k of Object.keys(localStorage)) if (k.startsWith('note:') && localStorage[k]) notes[k.slice(5)] = localStorage[k];
+  } catch {}
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({favs: [...favs], custom, notes}, null, 1)], {type: 'application/json'}));
+  a.download = 'spellbook-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 $('#file').onchange = async e => {
   try {
-    const added = JSON.parse(await e.target.files[0].text()).map(clean);
+    const data = JSON.parse(await e.target.files[0].text()), backup = Array.isArray(data?.favs);
+    if (!backup && !Array.isArray(data)) throw new Error('Expected a list of spells or a spellbook backup.');
+    const added = rowsOf(backup ? data.custom : data).map(clean);
     const all = new Map([...JSON.parse(localStorage.custom || '[]').map(clean), ...added].map(s => [s.id, s]));
     localStorage.custom = JSON.stringify([...all.values()]);
-    load(); $('#status').textContent = `Imported ${added.length} spells.`;
+    if (backup) {
+      const before = favs.size;
+      data.favs.forEach(id => favs.add(String(id)));
+      localStorage.favs = JSON.stringify([...favs]);
+      for (const [id, note] of Object.entries(data.notes || {})) localStorage['note:' + id] ||= String(note); // never overwrite a note
+      load(); $('#status').textContent = `Backup restored: ${favs.size - before} spells added to your spellbook, ${added.length} imported.`;
+    } else { load(); $('#status').textContent = `Imported ${added.length} spells.`; }
   } catch (err) { $('#status').textContent = 'Import failed. ' + err.message; }
   e.target.value = '';
 };
 $('#unimport').onclick = () => { try { delete localStorage.custom; } catch {} load(); $('#status').textContent = 'Imported spells removed.'; };
-fetch('spells.json').then(r => r.json()).then(d => { base = d; load(); })
-  .catch(() => $('#count').textContent = 'Spells did not load. Serve this folder over HTTP, then reload.');
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+const loaded = fetch('spells.json').then(r => r.json()).then(d => { base = d; load(); openAddress(); });
+loaded.catch(() => $('#count').textContent = 'Spells did not load. Serve this folder over HTTP, then reload.');
+
+// Offline use: sw.js keeps a copy of the app on the device
+let fresh = false;
+function network() {
+  $('#net').hidden = !fresh && navigator.onLine;
+  $('#net-text').textContent = fresh ? 'A new version is ready.' : 'Offline. Everything still works from your saved copy.';
+  $('#reload').hidden = !fresh;
+}
+addEventListener('offline', network); addEventListener('online', network); network();
+$('#reload').onclick = () => location.reload();
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker, say = t => $('#offline').textContent = t;
+  const check = () => navigator.onLine && sw.controller?.postMessage('check');
+  sw.onmessage = e => { if (e.data === 'updated') { fresh = true; network(); } };
+  say('Saving a copy for offline use.');
+  const known = !!sw.controller; // on a first visit the copy is brand new, nothing to check
+  sw.register('sw.js').then(reg => {
+    const worker = reg.installing;
+    if (worker) worker.onstatechange = () => { if (worker.state === 'redundant' && !reg.active) say('The offline copy could not be saved. It will be tried again next time.'); };
+  }).catch(() => known || say('Offline use is not available in this browser.'));
+  sw.ready.then(() => say('Saved on this device, works offline.'));
+  loaded.then(() => known && check(), () => {});
+  addEventListener('online', check);
+} else $('#offline').textContent = 'Offline use needs HTTPS and a browser with service workers.';
+if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.(); // installed: ask the browser not to clear the data
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); $('#install').hidden = false;
+  $('#install').onclick = () => { e.prompt(); $('#install').hidden = true; };
+});
+addEventListener('appinstalled', () => $('#install').hidden = true);
