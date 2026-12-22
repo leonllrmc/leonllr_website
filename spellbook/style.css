@@ -65,7 +65,7 @@ input[type=file]{max-width:100%}
 a{color:var(--red)}
 #printer .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 #printer select{width:100%}
-#p-preview{font:12px/1.25 ui-monospace,Menlo,Consolas,monospace;white-space:pre;background:#fff;color:#000;width:calc(42ch + 16px);max-width:100%;overflow:auto;max-height:34dvh;margin:auto;padding:8px}
+#p-preview{font:12px/1.25 ui-monospace,Menlo,Consolas,monospace;white-space:pre;background:#fff;color:#000;width:calc(42ch + 40px);max-width:100%;overflow:auto;max-height:34dvh;margin:auto;padding:8px}
 #p-preview .b,#ticket .b{font-weight:bold}
 #p-preview .inv,#ticket .inv{background:#000;color:#fff}
 .send{display:flex;flex-wrap:wrap;gap:8px}

@@ -129,8 +129,9 @@ async function send(how) {
   try {
     how === 'serial' ? await viaSerial(chunks, +opt('baud'), progress) : await viaUsb(chunks, progress);
     status('Sent to printer.');
-  } catch (e) { status('Printing failed. ' + e.message); }
-  buttons.forEach(b => b.disabled = false);
+  } catch (e) { status('Printing failed. ' + e.message + (/open serial port/i.test(e.message)
+    ? ' Close other programs using the port. On Linux, check that your user may access it (dialout or uucp group).' : '')); }
+  buttons.forEach(b => b.disabled = b.id === 'p-serial' && !navigator.serial);
 }
 for (const id of ['detail','font','baud','heat']) {
   const s = $('#p-' + id);
@@ -142,6 +143,11 @@ $('#p-usb').onclick = () => send('usb');
 $('#p-system').onclick = () => send('system');
 $('#p-file').onclick = () => send('file');
 $('#p-close').onclick = () => $('#printer').close();
-if (!navigator.serial) $('#p-serial').hidden = true;
+if (!navigator.serial) {
+  $('#p-serial').disabled = true;
+  $('#p-noserial').textContent = isSecureContext
+    ? 'Web Serial is not available in this browser. Use Chrome or Edge (on Android, Chrome 148 or later).'
+    : 'Web Serial needs HTTPS or http://localhost.';
+}
 if (!navigator.usb) $('#p-usb').hidden = true;
 $('#print-book').onclick = () => openPrinter(spells.filter(s => favs.has(s.id)));
