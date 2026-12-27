@@ -79,7 +79,10 @@ jobs:
       # spells.json (2.2 MB) ships as spells.json.gz (~500 KB) instead: app.js
       # inflates it with DecompressionStream('gzip'). Keeps the host quota free.
       - name: Compress spellbook data
-        run: node .github/scripts/compress-spells.mjs dist
+        run: |
+          node .github/scripts/compress-spells.mjs dist
+          ls -l spellbook 
+          rm spellbook/spells.json
 
       - name: Check site size (host limit 10 MB)
         env:
