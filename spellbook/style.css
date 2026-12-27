@@ -91,3 +91,6 @@ body{background:#fff}
 body>*:not(#ticket){display:none!important}
 #ticket{display:block;width:48mm;color:#000;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.2;white-space:pre;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
+#chars[hidden]{display:none}
+#chars{flex-wrap:wrap}
+#chars select{flex:1 1 100%;min-width:0}

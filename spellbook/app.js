@@ -28,7 +28,20 @@ const FILTERS = [
 ];
 let view = 'all', spells = [], favs = new Set(), state = {}; // state[key] = {value: 1 include | -1 exclude}
 const INCL = new Set(['level', 'time', 'school', 'range', 'duration']); // these facets are include-only, no exclude state
-try { favs = new Set(JSON.parse(localStorage.favs || '[]')); } catch {}
+// one spellbook per character: localStorage.chars = {current, list: [{id, name, favs}]}
+const newChar = (name, ids = []) => ({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, favs: ids});
+let chars;
+try { chars = JSON.parse(localStorage.chars); } catch {}
+const char = () => chars.list.find(c => c.id === chars.current) || chars.list[0];
+const saveChars = () => { char().favs = [...favs]; try { localStorage.chars = JSON.stringify(chars); } catch {} };
+if (!chars?.list?.length) { // first run: the old single spellbook becomes the first character
+  let old = [];
+  try { old = JSON.parse(localStorage.favs || '[]'); } catch {}
+  const first = newChar('My character', old);
+  chars = {current: first.id, list: [first]};
+  favs = new Set(old); saveChars(); // localStorage.favs is left as it was, in case of a rollback
+}
+favs = new Set(char().favs);
 try { state = JSON.parse(localStorage.filters || '{}'); } catch {}
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -57,11 +70,47 @@ const rank = n => n ? n + (['st','nd','rd'][n - 1] || 'th') + ' level' : 'Cantri
 
 function toggleBook(s) {
   favs.has(s.id) ? favs.delete(s.id) : favs.add(s.id);
-  try { localStorage.favs = JSON.stringify([...favs]); } catch {}
+  saveChars();
   if (view === 'book') return render();
   rows.get(s.id)?.paint(); bookLabel(); // the full list does not change, so keep focus and scroll
 }
-const bookLabel = () => $('#tab-book').textContent = `My spellbook (${spells.filter(s => favs.has(s.id)).length})`;
+const bookLabel = () => $('#tab-book').textContent = `${chars.list.length > 1 ? char().name : 'My spellbook'} (${spells.filter(s => favs.has(s.id)).length})`;
+
+function paintChars() {
+  $('#char').replaceChildren(...chars.list.map(c => new Option(c.name, c.id, false, c.id === char().id)));
+  $('#char-delete').disabled = chars.list.length < 2;
+}
+function refreshBook() { // the current character or its spells changed
+  favs = new Set(char().favs);
+  rows.clear(); paintChars(); render();
+}
+const useChar = id => { chars.current = id; favs = new Set(char().favs); saveChars(); refreshBook(); };
+const askName = (question, old = '') => prompt(question, old)?.trim().slice(0, 30);
+$('#char').onchange = e => useChar(e.target.value);
+$('#char-new').onclick = () => {
+  const name = askName('Name of the new character');
+  if (!name) return;
+  const c = newChar(name);
+  chars.list.push(c); useChar(c.id);
+};
+$('#char-rename').onclick = () => {
+  const name = askName('New name', char().name);
+  if (!name) return;
+  char().name = name; saveChars(); paintChars(); bookLabel();
+};
+$('#char-delete').onclick = () => {
+  if (chars.list.length < 2 || !confirm(`Delete ${char().name} and their spellbook?`)) return;
+  chars.list = chars.list.filter(c => c !== char());
+  useChar(chars.list[0].id);
+};
+addEventListener('storage', e => { // another tab saved: don't overwrite its changes later
+  if (e.key !== 'chars' || !e.newValue) return;
+  const mine = chars.current;
+  chars = JSON.parse(e.newValue);
+  if (chars.list.some(c => c.id === mine)) chars.current = mine;
+  refreshBook();
+});
+paintChars();
 
 const MARK = /(\b(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s+sav(?:ing throws?|es?))|(\b\d+d\d+(?:\s*\+\s*\d+)?(?:\s+(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\s+damage)?)|(\b\d[\d,]*[- ](?:foot|feet|miles?)\b(?:[- ](?:radius|cone|cube|line|sphere|cylinder))?)/gi;
 const hi = text => text.split(MARK).map((part, i) => part && i % 4 ? el('span', part, ['', 'save', 'dice', 'dist'][i % 4]) : part || '');
@@ -138,6 +187,7 @@ function render() {
     items.push(row(s));
   });
   $('#list').replaceChildren(...items);
+  $('#chars').hidden = !book;
   $('#print-book').hidden = !(book && pool.length);
   bookLabel();
   const active = Object.values(state).reduce((n, g) => n + Object.keys(g).length, 0);
@@ -209,7 +259,55 @@ $('#detail').onclick = e => { if (e.target === e.currentTarget) { // tap outside
   const r = e.target.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close();
 } };
+// sharing: the character travels inside the link (#share=…, gzip + base64url), no server involved
+const pipe = (data, stream) => new Response(new Blob([data]).stream().pipeThrough(stream));
+async function pack(value) {
+  const bytes = new Uint8Array(await pipe(JSON.stringify(value), new CompressionStream('gzip')).arrayBuffer());
+  return btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function unpack(text) {
+  const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  return JSON.parse(await pipe(bytes, new DecompressionStream('gzip')).text());
+}
+$('#char-share').onclick = async e => {
+  const button = e.target, {id, name} = char();
+  let url;
+  try {
+    const custom = JSON.parse(localStorage.custom || '[]').filter(s => favs.has(s.id)); // imported spells the receiver may not have
+    url = `${location.origin}${location.pathname}#share=${await pack({id, name, favs: [...favs], custom})}`;
+  } catch { return alert('Could not create a share link in this browser.'); }
+  try {
+    if (navigator.share) return await navigator.share({title: `${name}'s spellbook`, url});
+    await navigator.clipboard.writeText(url);
+    button.textContent = 'Link copied'; setTimeout(() => button.textContent = 'Share', 2000);
+  } catch (err) { if (err.name !== 'AbortError') prompt('Copy this link', url); }
+};
+async function receive(link) {
+  try {
+    const data = await unpack(link.match(/share=([\w-]+)/)[1]);
+    if (!Array.isArray(data.favs)) throw new Error('no spells');
+    const name = String(data.name || 'Shared character').slice(0, 30), id = String(data.id || newChar().id);
+    let c = chars.list.find(c => c.id === id);
+    if (!confirm(c ? `Add the shared spells to ${c.name}?` : `Add ${name} (${data.favs.length} spells) to your characters?`)) return;
+    const mine = JSON.parse(localStorage.custom || '[]'), have = new Set(mine.map(s => s.id));
+    const added = rowsOf(data.custom).map(clean).filter(s => !have.has(s.id)); // never overwrite your own version
+    if (added.length) localStorage.custom = JSON.stringify([...mine, ...added]);
+    if (!c) chars.list.push(c = {...newChar(name, []), id});
+    c.favs = [...new Set([...c.favs, ...data.favs.map(String)])];
+    chars.current = c.id; favs = new Set(c.favs); saveChars(); paintChars();
+    load(); $('#tab-book').onclick();
+  } catch { alert('This share link is damaged or incomplete.'); }
+}
+$('#char-add').onclick = () => { // an installed app cannot always open links itself
+  const link = prompt('Paste a share link');
+  if (link) receive(link);
+};
 function openAddress() {
+  if (location.hash.startsWith('#share=')) {
+    const link = location.hash;
+    history.replaceState(null, '', home()); // don't ask again on reload
+    return void receive(link);
+  }
   let id = ''; try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
   const s = id && spells.find(s => s.id === id);
   if (s) show(s, true); else if ($('#detail').open) $('#detail').close();
@@ -278,7 +376,7 @@ $('#backup').onclick = () => {
     custom = JSON.parse(localStorage.custom || '[]');
     for (const k of Object.keys(localStorage)) if (k.startsWith('note:') && localStorage[k]) notes[k.slice(5)] = localStorage[k];
   } catch {}
-  const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({favs: [...favs], custom, notes}, null, 1)], {type: 'application/json'}));
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({favs: [...favs], characters: chars.list, custom, notes}, null, 1)], {type: 'application/json'}));
   a.download = 'spellbook-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 $('#file').onchange = async e => {
@@ -289,11 +387,22 @@ $('#file').onchange = async e => {
     const all = new Map([...JSON.parse(localStorage.custom || '[]').map(clean), ...added].map(s => [s.id, s]));
     localStorage.custom = JSON.stringify([...all.values()]);
     if (backup) {
-      const before = favs.size;
-      data.favs.forEach(id => favs.add(String(id)));
-      localStorage.favs = JSON.stringify([...favs]);
+      // old backups hold a single list, which goes to the current character
+      const saved = Array.isArray(data.characters) ? data.characters : [{id: char().id, favs: data.favs}];
+      let restored = 0, first;
+      for (const b of saved) {
+        const name = String(b.name || 'My character').slice(0, 30);
+        let c = chars.list.find(c => c.id === b.id) || chars.list.find(c => c.name === name);
+        if (!c) chars.list.push(c = {...newChar(name, []), id: String(b.id || newChar().id)});
+        const merged = new Set([...c.favs, ...rowsOf(b.favs).map(String)]);
+        restored += merged.size - c.favs.length;
+        c.favs = [...merged];
+        first ??= c;
+      }
+      if (first && !char().favs.length) chars.current = first.id; // don't stay on an empty book
+      favs = new Set(char().favs); saveChars(); paintChars();
       for (const [id, note] of Object.entries(data.notes || {})) localStorage['note:' + id] ||= String(note); // never overwrite a note
-      load(); $('#status').textContent = `Backup restored: ${favs.size - before} spells added to your spellbook, ${added.length} imported.`;
+      load(); $('#status').textContent = `Backup restored: ${restored} spells added to your spellbooks, ${added.length} imported.`;
     } else { load(); $('#status').textContent = `Imported ${added.length} spells.`; }
   } catch (err) { $('#status').textContent = 'Import failed. ' + err.message; }
   e.target.value = '';
@@ -338,7 +447,7 @@ const loaded = (async () => {
     diag(`location=${location.href} origin=${location.origin} secure=${window.isSecureContext} online=${navigator.onLine}`);
     const swStatus = navigator.serviceWorker ? await navigator.serviceWorker.ready.then(r => `${r.active?.state ?? 'none'}/${r.active?.scriptURL ?? 'no-controller'}`).catch(e => 'ready-failed: ' + e.message) : 'no-sw-support';
     diag('serviceWorker: ' + swStatus);
-    diag(`storage: favs=${localStorage.favs?.length ?? 'none'} custom=${localStorage.custom?.length ?? 'none'} filters=${localStorage.filters?.length ?? 'none'} keys=${Object.keys(localStorage).length}`);
+    diag(`storage: chars=${localStorage.chars?.length ?? 'none'} custom=${localStorage.custom?.length ?? 'none'} filters=${localStorage.filters?.length ?? 'none'} keys=${Object.keys(localStorage).length}`);
     const t0 = performance.now();
     const r = await fetch('spells.json.gz', {cache: 'no-store'});
     diag(`fetch spells.json.gz: HTTP ${r.status} ${r.statusText}, content-type=${r.headers.get('content-type')}, content-length=${r.headers.get('content-length')}, ${Math.round(performance.now() - t0)} ms`);
