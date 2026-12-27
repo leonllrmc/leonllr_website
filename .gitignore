@@ -1,2 +1,6 @@
 .github/scripts/node_modules/
 .claude/settings.json
+spellbook/spells.json.gz
+QWEN.md
+qwen*
+.qwen
