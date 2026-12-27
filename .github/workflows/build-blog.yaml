@@ -81,8 +81,13 @@ jobs:
       - name: Compress spellbook data
         run: |
           node .github/scripts/compress-spells.mjs dist
-          ls -l spellbook 
+          ls -l spellbook
           rm spellbook/spells.json
+      - name: Compress bestiary data
+        run: |
+          node .github/scripts/compress-bestiary.mjs dist
+          ls -l bestiary
+          rm bestiary/bestiary.json
 
       - name: Check site size (host limit 10 MB)
         env:
