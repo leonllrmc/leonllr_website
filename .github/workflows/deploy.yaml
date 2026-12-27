@@ -2,6 +2,7 @@ name: Deploy to Infomaniak
 
 on:
   push:
+    branches: [master]
   workflow_dispatch:
   # called by update-blog.yaml after it bumped the blog submodule
   workflow_call:

@@ -76,6 +76,11 @@ jobs:
       - name: Version css/js links
         run: node .github/scripts/version-assets.mjs dist
 
+      # spells.json (2.2 MB) ships as spells.json.gz (~500 KB) instead: app.js
+      # inflates it with DecompressionStream('gzip'). Keeps the host quota free.
+      - name: Compress spellbook data
+        run: node .github/scripts/compress-spells.mjs dist
+
       - name: Check site size (host limit 10 MB)
         env:
           MAX_KB: 9216 # 9 MB, keeps a margin under the 10 MB quota
