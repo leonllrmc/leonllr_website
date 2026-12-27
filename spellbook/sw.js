@@ -1,7 +1,7 @@
 // Offline first: the app always opens from the copy saved on the device, whatever the network does.
 // Once it is open the page asks for a check, and a changed site replaces the whole copy in one go.
 const CACHE = 'spellbook-v11'; // no need to bump it when files change, only add new files to the list
-const FILES = ['./','index.html','style.css','app.js','print.js','spells.json','LICENSES.txt','manifest.json','icon-192.png','icon-512.png','font-400.woff2','font-700.woff2'];
+const FILES = ['./','index.html','style.css','app.js','print.js','spells.json.gz','fflate.js','LICENSES.txt','manifest.json','icon-192.png','icon-512.png','font-400.woff2','font-700.woff2'];
 const URLS = new Set(FILES.map(f => new URL(f, registration.scope).pathname));
 
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'}))))); });

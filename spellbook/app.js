@@ -8,16 +8,26 @@ const FILTERS = [
   ['cls','Class', s => s.classes],
   ['school','School', s => [s.school]],
   ['time','Casting time', s => [s.time.split(',')[0]]],
-  ['tags','Concentration, ritual, effect', s => [...yes(s.conc,'Concentration'), ...yes(s.ritual,'Ritual'), ...yes(s.heal,'Healing'), ...yes(s.damage.length,'Deals damage'), ...yes(s.higher.length,'Scales with slot')]],
-  ['comp','Components', s => [...s.comp, ...yes(/\d\+?\s*gp/i.test(s.material),'Costly material'), ...yes(/consume/i.test(s.material),'Consumed material')]],
-  ['damage','Damage type', s => s.damage],
+  ['tags','Concentration, ritual, effect', s => [...yes(s.conc,'Concentration'), ...yes(s.ritual,'Ritual'), ...yes(s.heal,'Healing'), ...yes((s.damage||[]).length,'Deals damage'), ...yes((s.higher||[]).length,'Scales with slot')]],
+  ['comp','Components', s => [...(s.comp||[]), ...yes(/\d\+?\s*gp/i.test(s.material||''),'Costly material'), ...yes(/consume/i.test(s.material||''),'Consumed material')]],
+  ['damage','Damage type', s => s.damage||[]],
   ['save','Saving throw', s => s.save ? [s.save] : []],
   ['attack','Spell attack', s => s.attack ? [s.attack] : []],
   ['area','Area shape', s => s.area ? [s.area] : []],
   ['range','Range', s => [s.range.split(' (')[0]]],
-  ['duration','Duration', s => [s.duration.replace(/^up to /i,'').toLowerCase()]]
+  // duration facets bucket to common durations so one-off phrasings don't become chips
+  ['duration','Duration', s => {
+    const d = s.duration.replace(/^up to /i,'').trim().toLowerCase();
+    if (!d) return [];
+    const m = d.match(/^(\d+)\s*(minute|hour|day|round)s?/i);
+    if (m) return [`${m[1]} ${m[2].toLowerCase()}${+m[1] > 1 ? 's' : ''}`];
+    if (/^permanent/.test(d)) return ['Permanent'];
+    if (/^until dispelled/.test(d)) return ['Until dispelled'];
+    return ['Special'];
+  }]
 ];
 let view = 'all', spells = [], favs = new Set(), state = {}; // state[key] = {value: 1 include | -1 exclude}
+const INCL = new Set(['level', 'time', 'school', 'range', 'duration']); // these facets are include-only, no exclude state
 try { favs = new Set(JSON.parse(localStorage.favs || '[]')); } catch {}
 try { state = JSON.parse(localStorage.filters || '{}'); } catch {}
 
@@ -142,10 +152,15 @@ function buildFilters() {
     const values = fixed || [...new Set(spells.flatMap(get))].filter(Boolean).sort((a, b) => a === 'Cantrip' ? -1 : b === 'Cantrip' ? 1 : a.localeCompare(b, 'en', {numeric: true}));
     box.append(...values.map(v => {
       const b = el('button', v);
-      const paint = () => { const m = (state[key] || {})[v]; b.className = m > 0 ? 'inc' : m < 0 ? 'exc' : ''; b.ariaLabel = v + (m > 0 ? ', required' : m < 0 ? ', excluded' : ''); };
+      const paint = () => {
+        const m = (state[key] || {})[v], on = !!m;
+        b.className = m > 0 ? 'inc' : m < 0 ? 'exc' : '';
+        b.ariaLabel = v + (m > 0 ? ', required' : m < 0 ? ', excluded' : '');
+      };
       b.onclick = () => {
         const g = state[key] ||= {};
-        if (!g[v]) g[v] = 1; else if (g[v] > 0) g[v] = -1; else delete g[v];
+        if (INCL.has(key)) { g[v] ? delete g[v] : g[v] = 1; } // include-only facets: one tap requires, another clears
+        else if (!g[v]) g[v] = 1; else if (g[v] > 0) g[v] = -1; else delete g[v];
         try { localStorage.filters = JSON.stringify(state); } catch {}
         paint(); render();
       };
@@ -226,6 +241,19 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--h', $('he
 $('#reset').onclick = () => { state = {}; try { delete localStorage.filters; } catch {} $('#q').value = ''; buildFilters(); render(); };
 let base = [];
 const list = v => [].concat(v || []).map(String);
+// spells.json was appended over time and later batches omit fields older ones carry
+// (damage/save/attack/area/tags). Fill them so filters and cards never see undefined.
+function normalize(s) {
+  for (const k of ['classes', 'comp', 'damage', 'higher', 'desc', 'tags']) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ['save', 'attack', 'area', 'material']) if (s[k] == null) s[k] = k === 'material' ? '' : null;
+  for (const k of ['time', 'range', 'duration', 'source', 'school']) if (typeof s[k] !== 'string') s[k] = '';
+  if (typeof s.name !== 'string' || !s.name) s.name = 'Unknown spell';
+  if (!Number.isInteger(s.level)) s.level = 0;
+  if (typeof s.conc !== 'boolean') s.conc = false;
+  if (typeof s.ritual !== 'boolean') s.ritual = false;
+  if (typeof s.heal !== 'boolean') s.heal = false;
+  return s;
+}
 function clean(s) {
   if (!s.name || !Number.isInteger(s.level) || !s.school) throw new Error('Each spell needs name, level (number) and school.');
   const source = String(s.source || 'Imported'), school = String(s.school);
@@ -239,6 +267,7 @@ function load() {
   try { mine = JSON.parse(localStorage.custom || '[]').map(clean); } catch {}
   const names = new Set(mine.map(s => s.name.toLowerCase()));
   spells = base.filter(s => !(s.stub && names.has(s.name.toLowerCase()))).concat(mine);
+  for (const s of spells) normalize(s);
   for (const s of spells) s.key = fold(s.name);
   rows.clear(); buildFilters(); render();
 }
@@ -270,8 +299,78 @@ $('#file').onchange = async e => {
   e.target.value = '';
 };
 $('#unimport').onclick = () => { try { delete localStorage.custom; } catch {} load(); $('#status').textContent = 'Imported spells removed.'; };
-const loaded = fetch('spells.json').then(r => r.json()).then(d => { base = d; load(); openAddress(); });
-loaded.catch(() => $('#count').textContent = 'Spells did not load. Serve this folder over HTTP, then reload.');
+// --- load diagnostics -------------------------------------------------
+// The app is offline-first with a service worker; several things can go wrong
+// (stale SW copy, bad server, corrupt localStorage, mid-write file). Record
+// every step so the real failure is visible instead of a single generic message.
+window.__diag = [];
+const diag = (msg, extra) => {
+  const line = extra ? `${msg} — ${extra}` : msg;
+  window.__diag.push(line);
+  console.warn('[spellbook]', line);
+};
+addEventListener('error', e => diag('window error', e.message + (e.error?.stack ? ' | ' + e.error.stack.split('\n')[1]?.trim() : '')));
+addEventListener('unhandledrejection', e => diag('unhandled rejection', String(e.reason)));
+
+// DecompressionStream('gzip') covers Chrome 80+/Safari 16.4+/Firefox 113+; older
+// browsers get fflate (UMD, ~32 KB) instead. The local copy ships with the app,
+// is cached by the service worker, and is only fetched on demand.
+const FFLATE_URL = 'fflate.js';
+let inflateGzip = null;
+function inflateWithFFlate(bytes) {
+  if (!inflateGzip) {
+    const s = document.createElement('script');
+    s.src = FFLATE_URL;
+    document.head.appendChild(s);
+    inflateGzip = new Promise((resolve, reject) => {
+      s.onload = () => resolve(typeof self.fflate?.gunzip === 'function');
+      s.onerror = () => reject(new Error('could not load fflate for gzip fallback'));
+    });
+  }
+  return inflateGzip.then(ok => {
+    if (!ok) throw new Error('fflate loaded but gunzip is missing');
+    return new Promise((resolve, reject) => self.fflate.gunzip(bytes, (err, out) => err ? reject(err) : resolve(out)));
+  });
+}
+
+const loaded = (async () => {
+  try {
+    diag(`location=${location.href} origin=${location.origin} secure=${window.isSecureContext} online=${navigator.onLine}`);
+    const swStatus = navigator.serviceWorker ? await navigator.serviceWorker.ready.then(r => `${r.active?.state ?? 'none'}/${r.active?.scriptURL ?? 'no-controller'}`).catch(e => 'ready-failed: ' + e.message) : 'no-sw-support';
+    diag('serviceWorker: ' + swStatus);
+    diag(`storage: favs=${localStorage.favs?.length ?? 'none'} custom=${localStorage.custom?.length ?? 'none'} filters=${localStorage.filters?.length ?? 'none'} keys=${Object.keys(localStorage).length}`);
+    const t0 = performance.now();
+    const r = await fetch('spells.json.gz', {cache: 'no-store'});
+    diag(`fetch spells.json.gz: HTTP ${r.status} ${r.statusText}, content-type=${r.headers.get('content-type')}, content-length=${r.headers.get('content-length')}, ${Math.round(performance.now() - t0)} ms`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const buf = await r.arrayBuffer();
+    diag(`fetched ${buf.byteLength} bytes`);
+    let text;
+    if (typeof DecompressionStream !== 'undefined') {
+      const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+      text = await new Response(stream).text();
+    } else {
+      diag('no DecompressionStream, loading fflate fallback');
+      text = new TextDecoder().decode(await inflateWithFFlate(new Uint8Array(buf)));
+    }
+    diag(`inflated: ${text.length} chars`);
+    const d = JSON.parse(text); // throws SyntaxError if the response is truncated or HTML
+    diag(`parsed: ${Array.isArray(d) ? d.length + ' entries' : 'NOT a list: ' + typeof d}`);
+    if (Array.isArray(d) && d.length) diag(`first entry: ${JSON.stringify(d[0]).slice(0, 120)}`);
+    base = d; load(); openAddress();
+    diag(`load() done: spells=${spells.length} rows rendered`);
+  } catch (err) {
+    diag(`LOAD FAILED: ${err?.name}: ${err?.message}`, err?.stack?.split('\n').slice(1, 3).map(s => s.trim()).join(' | '));
+    $('#count').textContent = 'Spells did not load — see console for details (window.__diag).';
+    const box = el('pre', '', '');
+    box.style.cssText = 'position:fixed;inset:auto 8px 8px 8px;max-height:40vh;overflow:auto;background:#111;color:#0f0;font:11px monospace;padding:8px;z-index:9999;white-space:pre-wrap';
+    box.textContent = window.__diag.join('\n') + '\n\n' + (err?.stack || '');
+    box.id = 'diag-box';
+    document.body.appendChild(box);
+    diag('diagnostic box appended to page');
+  }
+})();
+loaded.catch(() => {});
 
 // Offline use: sw.js keeps a copy of the app on the device
 let fresh = false;
